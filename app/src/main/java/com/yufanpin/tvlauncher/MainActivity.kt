@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -39,6 +41,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var timeText: TextView
     private lateinit var pairCodeText: TextView
     private lateinit var ipText: TextView
+    private val handler = Handler(Looper.getMainLooper())
+    private val clockRunnable = object : Runnable {
+        override fun run() {
+            val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+            timeText.text = now
+            handler.postDelayed(this, 30_000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +56,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(buildUI())
         requestPermissionsIfNeeded()
         LocalServerService.start(this)
+        clockRunnable.run()
         loadWeather()
         loadApps()
         generatePairCodeIfNeeded()
@@ -54,6 +65,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(clockRunnable)
         RefreshBus.clearListener()
         super.onDestroy()
     }
@@ -152,7 +164,7 @@ class MainActivity : AppCompatActivity() {
         val weatherCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(dp(560), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(48)
+                topMargin = dp(32)
             }
             background = roundedBg(Color.argb(70, 90, 100, 110), dp(28))
             setPadding(dp(32), dp(24), dp(32), dp(24))
@@ -167,6 +179,9 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.NORMAL)
         }
+        weatherTemp.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
         weatherDesc = TextView(this).apply {
             text = "获取中…"
             textSize = 26f
@@ -295,20 +310,26 @@ class MainActivity : AppCompatActivity() {
             isFocusable = true
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        val colors = intArrayOf(
-            Color.rgb(235, 70, 80), Color.rgb(120, 80, 230), Color.rgb(240, 170, 60),
-            Color.rgb(70, 180, 220), Color.rgb(90, 200, 140), Color.rgb(130, 140, 160)
-        )
-        val idx = kotlin.math.abs(app.packageName.hashCode()) % colors.size
-        val icon = TextView(this).apply {
-            text = app.label.take(2)
-            textSize = 34f
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(180), dp(180))
-            background = roundedBg(colors[idx], dp(40))
+        // 图标容器：真实 App 图标 + 焦点白色描边
+        val iconFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(150), dp(150))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(40).toFloat()
+                setStroke(0, Color.TRANSPARENT)
+            }
         }
+        val icon = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val d = try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
+            if (d != null) setImageDrawable(d)
+            else {
+                setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(40)))
+            }
+        }
+        iconFrame.addView(icon)
         val name = TextView(this).apply {
             text = app.label
             textSize = 22f
@@ -317,14 +338,15 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             maxWidth = dp(200)
             isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        item.addView(icon)
+        item.addView(iconFrame)
         item.addView(name)
         item.setOnFocusChangeListener { v, hasFocus ->
             val scale = if (hasFocus) 1.14f else 1.0f
             v.animate().scaleX(scale).scaleY(scale).setDuration(140).start()
-            (icon.background as? GradientDrawable)?.setStroke(
-                if (hasFocus) dp(4) else 0,
+            (iconFrame.background as? GradientDrawable)?.setStroke(
+                if (hasFocus) dp(5) else 0,
                 if (hasFocus) Color.WHITE else Color.TRANSPARENT
             )
             name.setTextColor(if (hasFocus) Color.WHITE else Color.rgb(225, 228, 235))
