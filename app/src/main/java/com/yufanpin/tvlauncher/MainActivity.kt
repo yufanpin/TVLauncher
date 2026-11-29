@@ -164,7 +164,7 @@ class MainActivity : AppCompatActivity() {
             text = "--°C"
             textSize = 68f
             setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.LIGHT)
+            setTypeface(typeface, android.graphics.Typeface.NORMAL)
         }
         weatherDesc = TextView(this).apply {
             text = "获取中…"

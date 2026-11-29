@@ -42,7 +42,7 @@ object LogReader {
                 } catch (e: Exception) {
                     Runtime.getRuntime().exec(arrayOf("dmesg"))
                 }
-                reader = BufferedReader(InputStreamReader(proc.inputStream, "UTF-8"))
+                reader = BufferedReader(InputStreamReader(proc!!.inputStream, "UTF-8"))
                 var line: String?
                 var count = 0
                 while (reader.readLine().also { line = it } != null) {
