@@ -1,0 +1,172 @@
+package com.yufanpin.tvlauncher.server
+
+object WebPage {
+    val HTML = """
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>客厅桌面 · 管理后台</title>
+<style>
+:root{--bg:#0f1115;--card:#1c1f26;--line:#2b2f38;--txt:#e8eaf0;--sub:#9aa0ab;--acc:#f5a623;--ok:#3ecf8e;--bad:#f06a6a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:20px;max-width:1100px;margin:0 auto}
+h1{font-size:20px;font-weight:600;margin-bottom:4px}
+.sub{color:var(--sub);font-size:13px;margin-bottom:20px}
+.tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tab{padding:8px 16px;border:1px solid var(--line);border-radius:8px;cursor:pointer;color:var(--sub);user-select:none}
+.tab.active{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}
+.panel{display:none}.panel.active{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.card h2{font-size:15px;font-weight:600;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+input,select{background:#0d0f13;border:1px solid var(--line);color:var(--txt);padding:8px 10px;border-radius:8px;outline:none}
+input:focus{border-color:var(--acc)}
+button{background:var(--acc);color:#111;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:600}
+button.ghost{background:transparent;color:var(--txt);border:1px solid var(--line)}
+button.sm{padding:4px 9px;font-size:12px}
+button.danger{background:var(--bad);color:#fff}
+.app-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.app-item:last-child{border:none}
+.app-item .nm{flex:1}
+.tag{font-size:11px;padding:2px 7px;border-radius:5px;background:#2a2e37;color:var(--sub)}
+.hidden{opacity:.4}
+.logbox{background:#08090c;border:1px solid var(--line);border-radius:8px;height:320px;overflow:auto;padding:10px;font:12px/1.5 "SFMono-Regular",Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+.logbox .line{border-bottom:1px solid #14161b}
+.stat{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.dot.on{background:var(--ok)}
+.note{color:var(--sub);font-size:12px;margin-top:8px}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<h1>客厅桌面 · 管理后台</h1>
+<div class="sub">仅局域网访问 · 数据不出本机 · <span class="stat"><span class="dot" id="conn"></span><span id="connTxt">连接状态检测中</span></span></div>
+<div id="pairBox" class="card" style="display:none">
+  <h2>首次配对</h2>
+  <div class="row"><input id="pairInput" placeholder="输入电视屏幕上显示的 6 位配对码" maxlength="6"><button onclick="doPair()">配对</button></div>
+</div>
+<div class="tabs">
+  <div class="tab active" data-t="apps">应用管理</div>
+  <div class="tab" data-t="weather">天气设置</div>
+  <div class="tab" data-t="logs">实时日志</div>
+  <div class="tab" data-t="cmd">远程指令</div>
+</div>
+
+<div class="panel active" id="p-apps">
+  <div class="card">
+    <h2>桌面应用（拖动顺序 / 隐藏）</h2>
+    <div id="appList">加载中…</div>
+    <div class="note">点“隐藏”后图标从桌面消失，但应用仍保留在系统中；“上移/下移”调整桌面排列顺序。</div>
+  </div>
+</div>
+
+<div class="panel" id="p-weather">
+  <div class="card">
+    <h2>天气城市</h2>
+    <div class="row"><input id="city" placeholder="如 Hangzhou"><button onclick="saveCity()">保存</button></div>
+    <div class="note">支持：Hangzhou / Beijing / Shanghai / Guangzhou / Shenzhen / Chengdu / Wuhan / Xian</div>
+  </div>
+</div>
+
+<div class="panel" id="p-logs">
+  <div class="card">
+    <h2>系统日志 (logcat) <button class="ghost sm" onclick="clearLog('sysLog')">清空</button></h2>
+    <div class="logbox" id="sysLog"></div>
+  </div>
+  <div class="card">
+    <h2>内核日志 (dmesg) <button class="ghost sm" onclick="clearLog('kernLog')">清空</button></h2>
+    <div class="logbox" id="kernLog"></div>
+    <div class="note">内核日志需要设备已 root（模拟器通常可用）；未授权时会显示提示。</div>
+  </div>
+</div>
+
+<div class="panel" id="p-cmd">
+  <div class="card">
+    <h2>远程指令</h2>
+    <div class="row" style="margin-bottom:10px">
+      <button onclick="cmd('open_settings')">打开系统设置</button>
+      <button onclick="cmd('home')">返回桌面</button>
+      <button onclick="cmd('refresh')">刷新桌面</button>
+    </div>
+    <div class="row">
+      <input id="uninstallPkg" placeholder="要卸载的应用包名">
+      <button class="danger" onclick="doUninstall()">卸载应用</button>
+    </div>
+    <div class="note">卸载会弹出系统确认框（TV 上需遥控器确认一次），普通权限无法静默卸载。</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script>
+let TOKEN = localStorage.getItem('tv_token') || '';
+const conn = document.getElementById('conn');
+const connTxt = document.getElementById('connTxt');
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',2000)}
+function api(path,opt){opt=opt||{};opt.headers=opt.headers||{};opt.headers['X-Token']=TOKEN;return fetch(path,opt)}
+function check(){
+  api('/api/ping').then(r=>r.json()).then(d=>{
+    conn.className='dot on';connTxt.textContent='已连接';
+    document.getElementById('pairBox').style.display='none';
+    loadApps();loadCity();connectLogs();
+  }).catch(()=>{conn.className='dot';connTxt.textContent='未连接'});
+}
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById('p-'+t.dataset.t).classList.add('active');
+});
+function doPair(){
+  const code=document.getElementById('pairInput').value.trim();
+  fetch('/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})})
+   .then(r=>r.json()).then(d=>{if(d.token){TOKEN=d.token;localStorage.setItem('tv_token',TOKEN);toast('配对成功');check()}else toast(d.error||'配对失败')});
+}
+function loadApps(){
+  api('/api/apps').then(r=>r.json()).then(list=>{
+    const el=document.getElementById('appList');el.innerHTML='';
+    list.forEach(a=>{
+      const d=document.createElement('div');d.className='app-item'+(a.hidden?' hidden':'');
+      d.innerHTML='<span class="nm">'+esc(a.label)+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
+        '<button class="sm ghost" onclick="move(\''+a.pkg+'\',-1)">上移</button>'+
+        '<button class="sm ghost" onclick="move(\''+a.pkg+'\',1)">下移</button>'+
+        '<button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>';
+      el.appendChild(d);
+    });
+  });
+}
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function move(pkg,dir){api('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pkg,dir})}).then(r=>r.json()).then(()=>{toast('已调整');loadApps()})}
+function toggleHide(pkg,h){api('/api/hidden',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pkg,hide:!h})}).then(r=>r.json()).then(()=>{toast('已更新');loadApps()})}
+function loadCity(){api('/api/config').then(r=>r.json()).then(d=>{document.getElementById('city').value=d.city||''})}
+function saveCity(){const c=document.getElementById('city').value.trim();api('/api/city',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city:c})}).then(r=>r.json()).then(()=>toast('已保存'))}
+function cmd(c){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:c})}).then(r=>r.json()).then(d=>toast(d.result||'已下发'))}
+function doUninstall(){const p=document.getElementById('uninstallPkg').value.trim();if(!p){toast('请输入包名');return}api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:'uninstall',pkg:p})}).then(r=>r.json()).then(d=>toast(d.result||'已下发'))}
+function clearLog(id){document.getElementById(id).innerHTML=''}
+let logInited=false;
+function connectLogs(){
+  if(logInited)return;logInited=true;
+  streamLog('sysLog','/api/logs?type=system');
+  streamLog('kernLog','/api/logs?type=kernel');
+}
+function streamLog(elId,path){
+  const box=document.getElementById(elId);
+  const es=new EventSource(path+'&token='+encodeURIComponent(TOKEN));
+  es.onmessage=e=>{
+    const d=document.createElement('div');d.className='line';d.textContent=e.data;
+    box.appendChild(d);
+    box.scrollTop=box.scrollHeight;
+    if(box.childNodes.length>800)box.removeChild(box.firstChild);
+  };
+  es.onerror=()=>{/* 自动重连 */}
+}
+check();
+setInterval(check,15000);
+</script>
+</body>
+</html>
+""".trimIndent()
+}

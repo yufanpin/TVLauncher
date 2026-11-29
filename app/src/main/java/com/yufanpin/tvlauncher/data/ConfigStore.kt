@@ -1,0 +1,74 @@
+package com.yufanpin.tvlauncher.data
+
+import android.content.Context
+import android.content.SharedPreferences
+
+object ConfigStore {
+    private const val PREF = "launcher_config"
+    private lateinit var prefs: SharedPreferences
+
+    fun init(context: Context) {
+        prefs = context.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+    }
+
+    private fun ensure() {
+        if (!::prefs.isInitialized) {
+            throw IllegalStateException("ConfigStore not initialized")
+        }
+    }
+
+    var hiddenApps: Set<String>
+        get() {
+            ensure()
+            return prefs.getStringSet("hidden_apps", emptySet()) ?: emptySet()
+        }
+        set(value) {
+            ensure()
+            prefs.edit().putStringSet("hidden_apps", value).apply()
+        }
+
+    var appOrder: List<String>
+        get() {
+            ensure()
+            return prefs.getString("app_order", "")!!.split(",").filter { it.isNotEmpty() }
+        }
+        set(value) {
+            ensure()
+            prefs.edit().putString("app_order", value.joinToString(",")).apply()
+        }
+
+    var weatherCity: String
+        get() { ensure(); return prefs.getString("weather_city", "Hangzhou") ?: "Hangzhou" }
+        set(value) { ensure(); prefs.edit().putString("weather_city", value).apply() }
+
+    var pairCode: String
+        get() { ensure(); return prefs.getString("pair_code", "") ?: "" }
+        set(value) { ensure(); prefs.edit().putString("pair_code", value).apply() }
+
+    var adminToken: String
+        get() { ensure(); return prefs.getString("admin_token", "") ?: "" }
+        set(value) { ensure(); prefs.edit().putString("admin_token", value).apply() }
+
+    var wallpaperMode: String
+        get() { ensure(); return prefs.getString("wallpaper_mode", "default") ?: "default" }
+        set(value) { ensure(); prefs.edit().putString("wallpaper_mode", value).apply() }
+
+    fun addHidden(pkg: String) {
+        hiddenApps = hiddenApps + pkg
+    }
+
+    fun removeHidden(pkg: String) {
+        hiddenApps = hiddenApps - pkg
+    }
+
+    fun moveApp(pkg: String, direction: Int) {
+        val list = appOrder.toMutableList()
+        val idx = list.indexOf(pkg)
+        if (idx < 0) return
+        val target = idx + direction
+        if (target in 0 until list.size) {
+            java.util.Collections.swap(list, idx, target)
+            appOrder = list
+        }
+    }
+}

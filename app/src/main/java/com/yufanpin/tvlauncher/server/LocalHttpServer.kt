@@ -1,0 +1,286 @@
+package com.yufanpin.tvlauncher.server
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import com.yufanpin.tvlauncher.data.AppRepository
+import com.yufanpin.tvlauncher.data.ConfigStore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.BufferedWriter
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+import java.util.concurrent.Executors
+
+class LocalHttpServer(private val context: Context, private val port: Int = 8080) {
+    private var serverSocket: ServerSocket? = null
+    private val pool = Executors.newCachedThreadPool()
+    @Volatile private var running = false
+
+    fun start() {
+        if (running) return
+        try {
+            serverSocket = ServerSocket()
+            serverSocket?.reuseAddress = true
+            serverSocket?.bind(InetSocketAddress(port))
+            running = true
+            Thread {
+                while (running) {
+                    try {
+                        val client = serverSocket?.accept() ?: break
+                        pool.execute { handle(client) }
+                    } catch (e: Exception) {
+                        if (!running) break
+                    }
+                }
+            }.apply { isDaemon = true }.start()
+        } catch (e: Exception) {
+            running = false
+        }
+    }
+
+    fun stop() {
+        running = false
+        try { serverSocket?.close() } catch (_: Exception) {}
+        pool.shutdownNow()
+    }
+
+    private fun handle(socket: Socket) {
+        try {
+            socket.soTimeout = 0
+            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), "UTF-8"))
+            val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), "UTF-8"))
+            val requestLine = reader.readLine() ?: return
+            val parts = requestLine.split(" ")
+            if (parts.size < 2) { socket.close(); return }
+            val method = parts[0]
+            val rawPath = parts[1]
+            val query = mutableMapOf<String, String>()
+            val path: String
+            if (rawPath.contains("?")) {
+                path = rawPath.substringBefore("?")
+                rawPath.substringAfter("?").split("&").forEach {
+                    val kv = it.split("=", limit = 2)
+                    if (kv.size == 2) query[kv[0]] = URLDecoder.decode(kv[1], "UTF-8")
+                }
+            } else path = rawPath
+
+            var token = query["token"] ?: ""
+            val headers = mutableMapOf<String, String>()
+            var line: String?
+            while (reader.readLine().also { line = it } != null && line!!.isNotEmpty()) {
+                val h = line!!.split(":", limit = 2)
+                if (h.size == 2) {
+                    headers[h[0].lowercase()] = h[1].trim()
+                    if (h[0].lowercase() == "x-token") token = h[1].trim()
+                }
+            }
+            var body = ""
+            val len = headers["content-length"]?.toIntOrNull() ?: 0
+            if (len > 0) {
+                val buf = CharArray(len)
+                var total = 0
+                while (total < len) {
+                    val n = reader.read(buf, total, len - total)
+                    if (n <= 0) break
+                    total += n
+                }
+                body = String(buf, 0, total)
+            }
+
+            when {
+                path == "/" || path == "/admin" -> respondHtml(writer)
+                path == "/api/ping" -> respondJson(writer, "{\"ok\":true}")
+                path == "/api/pair" && method == "POST" -> handlePair(writer, body)
+                path == "/api/logs" && method == "GET" -> handleLogs(writer, socket, query)
+                token != adminToken() && path.startsWith("/api/") -> respondJson(writer, "{\"error\":\"未授权\"}", 401)
+                path == "/api/apps" -> handleApps(writer)
+                path == "/api/config" -> handleConfig(writer)
+                path == "/api/hidden" && method == "POST" -> handleHidden(writer, body)
+                path == "/api/order" && method == "POST" -> handleOrder(writer, body)
+                path == "/api/city" && method == "POST" -> handleCity(writer, body)
+                path == "/api/command" && method == "POST" -> handleCommand(writer, body)
+                else -> respondJson(writer, "{\"error\":\"not found\"}", 404)
+            }
+        } catch (e: Exception) {
+            try { socket.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun adminToken() = ConfigStore.adminToken
+
+    private fun isAuthed(token: String): Boolean {
+        val t = ConfigStore.adminToken
+        return t.isEmpty() || t == token
+    }
+
+    private fun handlePair(writer: BufferedWriter, body: String) {
+        try {
+            val code = JSONObject(body).optString("code", "")
+            if (code.isNotEmpty() && code == ConfigStore.pairCode) {
+                val token = java.util.UUID.randomUUID().toString()
+                ConfigStore.adminToken = token
+                respondJson(writer, "{\"token\":\"$token\"}")
+            } else {
+                respondJson(writer, "{\"error\":\"配对码错误\"}", 403)
+            }
+        } catch (e: Exception) {
+            respondJson(writer, "{\"error\":\"请求错误\"}", 400)
+        }
+    }
+
+    private fun handleApps(writer: BufferedWriter) {
+        val hidden = ConfigStore.hiddenApps
+        val arr = JSONArray()
+        AppRepository.listApps(context).forEach { app ->
+            val o = JSONObject()
+            o.put("pkg", app.packageName)
+            o.put("label", app.label)
+            o.put("system", app.isSystem)
+            o.put("hidden", hidden.contains(app.packageName))
+            arr.put(o)
+        }
+        respondJson(writer, arr.toString())
+    }
+
+    private fun handleConfig(writer: BufferedWriter) {
+        val o = JSONObject()
+        o.put("city", ConfigStore.weatherCity)
+        respondJson(writer, o.toString())
+    }
+
+    private fun handleHidden(writer: BufferedWriter, body: String) {
+        try {
+            val j = JSONObject(body)
+            val pkg = j.optString("pkg", "")
+            val hide = j.optBoolean("hide", false)
+            if (pkg.isNotEmpty()) {
+                if (hide) ConfigStore.addHidden(pkg) else ConfigStore.removeHidden(pkg)
+                broadcastRefresh()
+            }
+            respondJson(writer, "{\"ok\":true}")
+        } catch (e: Exception) { respondJson(writer, "{\"error\":\"bad\"}", 400) }
+    }
+
+    private fun handleOrder(writer: BufferedWriter, body: String) {
+        try {
+            val j = JSONObject(body)
+            val pkg = j.optString("pkg", "")
+            val dir = j.optInt("dir", 0)
+            if (pkg.isNotEmpty()) {
+                // 以当前可见列表为基础重建顺序
+                val current = AppRepository.listApps(context).map { it.packageName }.toMutableList()
+                if (current.isEmpty()) current.addAll(ConfigStore.appOrder)
+                val idx = current.indexOf(pkg)
+                if (idx >= 0) {
+                    val target = idx + dir
+                    if (target in 0 until current.size) {
+                        java.util.Collections.swap(current, idx, target)
+                        ConfigStore.appOrder = current
+                        broadcastRefresh()
+                    }
+                }
+            }
+            respondJson(writer, "{\"ok\":true}")
+        } catch (e: Exception) { respondJson(writer, "{\"error\":\"bad\"}", 400) }
+    }
+
+    private fun handleCity(writer: BufferedWriter, body: String) {
+        try {
+            val city = JSONObject(body).optString("city", "")
+            if (city.isNotEmpty()) ConfigStore.weatherCity = city
+            respondJson(writer, "{\"ok\":true}")
+        } catch (e: Exception) { respondJson(writer, "{\"error\":\"bad\"}", 400) }
+    }
+
+    private fun handleCommand(writer: BufferedWriter, body: String) {
+        var result = "已执行"
+        try {
+            val j = JSONObject(body)
+            when (j.optString("cmd", "")) {
+                "open_settings" -> {
+                    val i = Intent(android.provider.Settings.ACTION_SETTINGS)
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(i)
+                    result = "正在打开系统设置"
+                }
+                "home" -> {
+                    val i = Intent(Intent.ACTION_MAIN)
+                    i.addCategory(Intent.CATEGORY_HOME)
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(i)
+                    result = "已返回桌面"
+                }
+                "refresh" -> { broadcastRefresh(); result = "已刷新桌面" }
+                "uninstall" -> {
+                    val pkg = j.optString("pkg", "")
+                    if (pkg.isNotEmpty()) {
+                        val i = Intent(Intent.ACTION_UNINSTALL_PACKAGE)
+                        i.data = Uri.parse("package:$pkg")
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(i)
+                        result = "已发起卸载，请在电视上确认"
+                    } else result = "缺少包名"
+                }
+            }
+        } catch (e: Exception) { result = "执行失败：${e.message}" }
+        respondJson(writer, "{\"result\":\"$result\"}")
+    }
+
+    private fun handleLogs(writer: BufferedWriter, socket: Socket, query: Map<String, String>) {
+        val type = query["type"] ?: "system"
+        try {
+            writer.write("HTTP/1.1 200 OK\r\n")
+            writer.write("Content-Type: text/event-stream; charset=UTF-8\r\n")
+            writer.write("Cache-Control: no-cache\r\n")
+            writer.write("Connection: keep-alive\r\n\r\n")
+            writer.flush()
+            val send: (String) -> Unit = { line ->
+                try {
+                    writer.write("data: ${line.replace("\n", " ")}\n\n")
+                    writer.flush()
+                } catch (_: Exception) {}
+            }
+            val end: () -> Unit = { try { socket.close() } catch (_: Exception) {} }
+            if (type == "kernel") LogReader.startKernel(send, end) else LogReader.startSystem(send, end)
+            // 保持连接直到客户端断开
+            while (!socket.isClosed) {
+                try { Thread.sleep(1000) } catch (_: Exception) { break }
+                try {
+                    if (socket.inputStream.available() > 0 && socket.inputStream.read() == -1) break
+                } catch (_: Exception) { break }
+            }
+        } catch (e: Exception) {
+            try { socket.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun respondHtml(writer: BufferedWriter) {
+        val html = WebPage.HTML
+        writer.write("HTTP/1.1 200 OK\r\n")
+        writer.write("Content-Type: text/html; charset=UTF-8\r\n")
+        writer.write("Content-Length: ${html.toByteArray(Charsets.UTF_8).size}\r\n")
+        writer.write("Connection: close\r\n\r\n")
+        writer.write(html)
+        writer.flush()
+    }
+
+    private fun respondJson(writer: BufferedWriter, json: String, code: Int = 200) {
+        val reason = if (code == 200) "OK" else if (code == 401) "Unauthorized" else "Error"
+        writer.write("HTTP/1.1 $code $reason\r\n")
+        writer.write("Content-Type: application/json; charset=UTF-8\r\n")
+        writer.write("Content-Length: ${json.toByteArray(Charsets.UTF_8).size}\r\n")
+        writer.write("Connection: close\r\n\r\n")
+        writer.write(json)
+        writer.flush()
+    }
+
+    fun broadcastRefresh() {
+        RefreshBus.emit()
+    }
+}
