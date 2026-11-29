@@ -12,6 +12,8 @@ object AppRepository {
         for (pkg in packages) {
             val label = pkg.applicationInfo?.loadLabel(pm)?.toString() ?: pkg.packageName
             if (label.isBlank()) continue
+            // 只保留有启动入口的应用，过滤掉系统服务/库（它们没有可点击的图标）
+            if (pm.getLaunchIntentForPackage(pkg.packageName) == null) continue
             val isSystem = (pkg.applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM) ?: 0) != 0
             result.add(AppInfo(pkg.packageName, label, isSystem))
         }
