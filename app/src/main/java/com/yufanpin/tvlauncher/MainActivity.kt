@@ -61,7 +61,7 @@ class MainActivity : AppCompatActivity() {
         loadApps()
         generatePairCodeIfNeeded()
         showLocalIp()
-        RefreshBus.setListener { loadApps() }
+        RefreshBus.setListener { handler.post { loadApps() } }
     }
 
     override fun onDestroy() {
