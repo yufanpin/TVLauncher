@@ -118,7 +118,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
-            setPadding(dp(72), dp(56), dp(72), dp(56))
+            setPadding(dp(72), dp(56), dp(72), dp(96))
         }
 
         // 顶部状态栏
@@ -253,9 +253,20 @@ class MainActivity : AppCompatActivity() {
         }
         infoRow.addView(ipText)
         infoRow.addView(pairCodeText)
-        content.addView(infoRow)
 
         root.addView(content)
+        // 底部信息固定在屏幕底部，独立于内容流，避免被应用列表挤出屏幕
+        val infoParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.START
+            leftMargin = dp(72)
+            bottomMargin = dp(16)
+        }
+        infoRow.layoutParams = infoParams
+        infoRow.setBackgroundColor(Color.argb(120, 6, 7, 10))
+        infoRow.setPadding(dp(12), dp(4), dp(12), dp(4))
+        root.addView(infoRow)
         return root
     }
 
