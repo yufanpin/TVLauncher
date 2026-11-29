@@ -97,8 +97,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/" || path == "/admin" -> respondHtml(writer)
                 path == "/api/ping" -> respondJson(writer, "{\"ok\":true}")
                 path == "/api/pair" && method == "POST" -> handlePair(writer, body)
+                // 其余 API 一律要求已配对且 token 匹配；未配对(adminToken 为空)时全部拒绝
+                path.startsWith("/api/") && !isAuthed(token) -> respondJson(writer, "{\"error\":\"未授权\"}", 401)
                 path == "/api/logs" && method == "GET" -> handleLogs(writer, socket, query)
-                token != adminToken() && path.startsWith("/api/") -> respondJson(writer, "{\"error\":\"未授权\"}", 401)
                 path == "/api/apps" -> handleApps(writer)
                 path == "/api/config" -> handleConfig(writer)
                 path == "/api/hidden" && method == "POST" -> handleHidden(writer, body)
@@ -112,11 +113,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         }
     }
 
-    private fun adminToken() = ConfigStore.adminToken
-
     private fun isAuthed(token: String): Boolean {
         val t = ConfigStore.adminToken
-        return t.isEmpty() || t == token
+        return t.isNotEmpty() && t == token
     }
 
     private fun handlePair(writer: BufferedWriter, body: String) {
