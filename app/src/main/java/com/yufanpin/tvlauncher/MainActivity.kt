@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ConfigStore.init(applicationContext)
         setContentView(buildUI())
         requestPermissionsIfNeeded()
         LocalServerService.start(this)

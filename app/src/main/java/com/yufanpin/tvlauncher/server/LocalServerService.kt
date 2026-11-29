@@ -18,6 +18,7 @@ class LocalServerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        com.yufanpin.tvlauncher.data.ConfigStore.init(applicationContext)
         createChannel()
         server = LocalHttpServer(this)
         server?.start()
