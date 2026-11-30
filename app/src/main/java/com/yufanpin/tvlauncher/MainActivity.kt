@@ -662,15 +662,20 @@ class MainActivity : AppCompatActivity() {
         // 半透明遮罩，让弹层与桌面有层次
         val root = FrameLayout(this).apply { setBackgroundColor(Color.argb(132, 6, 8, 12)) }
 
+        val cols = 6
+        val rows = (apps.size + cols - 1) / cols
+        val chrome = dp(62 + 62)                       // 上下内边距 + 标题区
+        val desiredH = chrome + rows * dp(122)          // 每行约 122dp
+        val maxH = resources.displayMetrics.heightPixels - dp(112)
+        val cardH = minOf(desiredH, maxH)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+                FrameLayout.LayoutParams.MATCH_PARENT, cardH
             ).apply {
+                gravity = Gravity.CENTER
                 leftMargin = dp(64)
                 rightMargin = dp(64)
-                topMargin = dp(56)
-                bottomMargin = dp(56)
             }
             background = glassBackground()
             clipToOutline = true
@@ -710,7 +715,6 @@ class MainActivity : AppCompatActivity() {
         })
 
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val cols = 6
         var row: LinearLayout? = null
         var first: View? = null
         apps.forEachIndexed { index, app ->
