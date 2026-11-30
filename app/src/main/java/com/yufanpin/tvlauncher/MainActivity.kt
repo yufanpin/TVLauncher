@@ -700,10 +700,11 @@ class MainActivity : AppCompatActivity() {
         card.alpha = 0f
         card.scaleX = 0.97f
         card.scaleY = 0.97f
+        val firstCell = first
         dlg.setOnShowListener {
             card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180)
                 .setInterpolator(DecelerateInterpolator()).start()
-            first?.post { first.requestFocus() }
+            firstCell?.post { firstCell.requestFocus() }
         }
         dlg.show()
         appsDialog = dlg
