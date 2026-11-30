@@ -331,7 +331,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             var errText = ""
             if (RootHelper.isRootAvailable()) {
                 // ls -ap：目录名带尾部斜杠，能可靠区分目录与文件（不受文件名含空格影响）
-                val out = RootHelper.runRoot("ls -ap ${shQuote(path)}")
+                val out = RootHelper.runRoot("ls -ap ${shQuote(path)} 2>/dev/null")
                 if (out.contains("No such file", true) || out.contains("Not a directory", true)) {
                     errText = "目录不存在"
                 } else if (out.contains("Permission denied", true)) {
@@ -342,6 +342,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 out.split('\n').forEach { raw ->
                     val t = raw.trim()
                     if (t.isEmpty() || t == "./" || t == "../") return@forEach
+                    if (t.startsWith("ls:") || t.contains("No such file") || t.contains("Permission denied")) return@forEach
                     if (t.endsWith("/")) dirs.add(t.dropLast(1)) else files.add(t)
                 }
             } else {
