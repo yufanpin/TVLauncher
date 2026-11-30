@@ -643,7 +643,7 @@ class MainActivity : AppCompatActivity() {
                 leftMargin = dp(64)
                 rightMargin = dp(64)
             }
-            background = glassBackground()
+            background = glassBackground(30, 224)
             clipToOutline = true
             setPadding(dp(42), dp(32), dp(42), dp(30))
             elevation = dp(14).toFloat()
