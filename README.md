@@ -10,6 +10,33 @@
 
 ---
 
+## 界面预览
+
+**桌面**：左侧当前天气，右侧未来 5 天；应用行固定 5 个收藏位，选中项为白色圆角环 + 深色内衬 + 轻微放大。
+
+<img src="docs/screenshots/desktop.jpg" width="860" alt="桌面：5 个收藏应用与 5 天天气">
+
+**全部应用**：遥控器下键呼出，深色玻璃卡片 + 6 列网格，返回键关闭。
+
+<img src="docs/screenshots/all-apps.png" width="860" alt="全部应用面板">
+
+**管理后台**（浏览器访问 `http://电视IP:8080`）：
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/admin-apps.png" alt="应用管理"><br><sub>应用管理：5 个收藏位的增删与排序、全部应用列表、全部应用开关</sub></td>
+    <td width="50%"><img src="docs/screenshots/admin-weather.png" alt="天气设置"><br><sub>天气设置：当前天气与未来 5 天预览、城市检索与切换</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/admin-perms.png" alt="系统权限"><br><sub>系统权限：root 与默认桌面状态、桌面显示开关、批量授权</sub></td>
+    <td><img src="docs/screenshots/admin-files.png" alt="存储与文件"><br><sub>存储与文件：内存磁盘占用、APK 上传安装、目录浏览与删除</sub></td>
+  </tr>
+</table>
+
+> 以上为真机（Android 9 电视盒子，1920×1080）与浏览器实际截图。
+
+---
+
 ## 一、桌面端功能（全部可只用遥控器完成）
 
 ### 1. 固定 5 个收藏应用
@@ -209,6 +236,9 @@ TVLauncher/
 │        ├─ mipmap/ic_launcher.xml
 │        ├─ values/{strings,styles}.xml
 │        └─ xml/network_security_config.xml
+├─ docs/screenshots/                     # README 用的界面截图
+│  ├─ desktop.jpg / all-apps.png
+│  └─ admin-apps.png / admin-weather.png / admin-perms.png / admin-files.png
 ├─ build.gradle.kts / settings.gradle.kts / gradle.properties
 └─ README.md
 ```
