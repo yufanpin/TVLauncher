@@ -273,7 +273,7 @@ class MainActivity : AppCompatActivity() {
                 cornerRadius = dp(26).toFloat()
                 setStroke(dp(1), Color.argb(46, 255, 255, 255))
             }
-            setPadding(dp(32), dp(20), dp(32), dp(20))
+            setPadding(dp(36), dp(24), dp(36), dp(24))
             isFocusable = false
             isFocusableInTouchMode = false
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -285,13 +285,13 @@ class MainActivity : AppCompatActivity() {
         }
         weatherTemp = TextView(this).apply {
             text = "--°C"
-            textSize = 64f
+            textSize = 82f
             setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.NORMAL)
         }
         weatherDesc = TextView(this).apply {
             text = "获取中…"
-            textSize = 24f
+            textSize = 30f
             setTextColor(Color.rgb(240, 240, 245))
             setPadding(dp(18), 0, 0, 0)
         }
@@ -299,7 +299,7 @@ class MainActivity : AppCompatActivity() {
         weatherRow.addView(weatherDesc)
         weatherCity = TextView(this).apply {
             text = ""
-            textSize = 19f
+            textSize = 23f
             setTextColor(Color.argb(210, 230, 230, 235))
         }
         nowBlock.addView(weatherRow)
@@ -439,37 +439,37 @@ class MainActivity : AppCompatActivity() {
             val col = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(dp(104), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    leftMargin = dp(6)
+                layoutParams = LinearLayout.LayoutParams(dp(126), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    leftMargin = dp(8)
                 }
                 isFocusable = false
             }
             if (forecastRow.childCount > 0) {
                 forecastRow.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(56)).apply { leftMargin = dp(6) }
+                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(64)).apply { leftMargin = dp(8) }
                     setBackgroundColor(Color.argb(46, 255, 255, 255))
                 })
             }
             col.addView(TextView(this).apply {
                 text = d.weekday
-                textSize = 16f
+                textSize = 19f
                 setTextColor(if (d.weekday == "今天") Color.rgb(245, 166, 35) else Color.argb(235, 235, 239, 246))
                 setTypeface(typeface, Typeface.BOLD)
             })
             col.addView(TextView(this).apply {
                 text = d.dateLabel
-                textSize = 13f
+                textSize = 15f
                 setTextColor(Color.argb(170, 205, 212, 224))
             })
             col.addView(TextView(this).apply {
                 text = d.description
-                textSize = 15f
+                textSize = 18f
                 setTextColor(Color.WHITE)
                 setPadding(0, dp(4), 0, dp(2))
             })
             col.addView(TextView(this).apply {
                 text = "${d.max}° / ${d.min}°"
-                textSize = 14f
+                textSize = 16f
                 setTextColor(Color.argb(220, 224, 230, 240))
             })
             forecastRow.addView(col)
@@ -505,12 +505,6 @@ class MainActivity : AppCompatActivity() {
             appsContainer.addView(item)
             appItems.add(item)
             appViews[app.packageName] = item
-        }
-        // 后台开启「全部应用」后，行末出现入口磁贴
-        if (ConfigStore.allAppsEnabled) {
-            val tile = buildAllAppsTile()
-            appsContainer.addView(tile)
-            appItems.add(tile)
         }
         val target = appItems.getOrNull(shown.indexOfFirst { it.packageName == lastFocused })
             ?: appItems.firstOrNull() ?: return
@@ -619,71 +613,7 @@ class MainActivity : AppCompatActivity() {
         return item
     }
 
-    /** 行末「全部应用」入口磁贴 */
-    private fun buildAllAppsTile(): View {
-        val item = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { rightMargin = dp(22) }
-            isFocusable = true
-            isClickable = true
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-        }
-        val ring = GradientDrawable().apply {
-            cornerRadius = dp(44).toFloat()
-            setColor(Color.TRANSPARENT)
-            setStroke(dp(1), Color.argb(30, 255, 255, 255))
-        }
-        val plate = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp), dp(iconSizeDp))
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = ring
-            clipChildren = false
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(v: View, o: Outline) {
-                    o.setRoundRect(0, 0, v.width, v.height, dp(44).toFloat())
-                }
-            }
-        }
-        plate.addView(TextView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            text = "▦"
-            gravity = Gravity.CENTER
-            textSize = iconSizeDp / 2.6f
-            setTextColor(Color.argb(235, 236, 240, 246))
-        })
-        val name = TextView(this).apply {
-            text = "全部应用"
-            textSize = labelSizeSp
-            setTextColor(Color.argb(225, 232, 236, 244))
-            setPadding(dp(12), dp(7), dp(12), dp(4))
-            gravity = Gravity.CENTER
-            background = roundedBg(Color.TRANSPARENT, dp(10))
-        }
-        name.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(9) }
-        item.addView(plate)
-        item.addView(name)
-        applyFocusEffect(item, ring, plate, name, null)
-        item.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                if (::settingsBtn.isInitialized && settingsBtn.visibility == View.VISIBLE) {
-                    settingsBtn.requestFocus(); true
-                } else false
-            } else false
-        }
-        item.setOnClickListener { showAllAppsDialog() }
-        return item
-    }
-
-    /** 全部应用面板：6 列网格，遥控器选择，返回键关闭 */
+    /** 全部应用面板：深色磨砂卡片 + 网格，遥控器选择，返回键关闭 */
     private fun showAllAppsDialog() {
         if (appsDialog?.isShowing == true) return
         val hidden = ConfigStore.hiddenApps
@@ -693,23 +623,53 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val dlg = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.argb(243, 1, 2, 4)) }
-        val column = LinearLayout(this).apply {
+        // 半透明遮罩，让弹层与桌面有层次
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.argb(205, 4, 6, 9)) }
+
+        val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(64), dp(40), dp(64), dp(40))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ).apply {
+                leftMargin = dp(56)
+                rightMargin = dp(56)
+                topMargin = dp(44)
+                bottomMargin = dp(44)
+            }
+            background = GradientDrawable().apply {
+                setColor(Color.argb(250, 20, 23, 30))
+                cornerRadius = dp(28).toFloat()
+                setStroke(dp(1), Color.argb(52, 255, 255, 255))
+            }
+            setPadding(dp(36), dp(28), dp(36), dp(24))
         }
-        column.addView(TextView(this).apply {
+
+        // 标题行
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
             text = "全部应用"
-            textSize = 28f
+            textSize = 26f
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
         })
-        column.addView(TextView(this).apply {
-            text = "方向键选择 · OK 打开 · 返回键关闭"
-            textSize = 15f
-            setTextColor(Color.argb(170, 210, 216, 226))
-            setPadding(0, dp(6), 0, dp(16))
+        header.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        header.addView(TextView(this).apply {
+            text = apps.size.toString() + " 个应用 · 返回键关闭"
+            textSize = 14f
+            setTextColor(Color.argb(150, 200, 208, 220))
         })
+        card.addView(header)
+        card.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                topMargin = dp(16)
+                bottomMargin = dp(10)
+            }
+            setBackgroundColor(Color.argb(36, 255, 255, 255))
+        })
+
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val cols = 6
         var row: LinearLayout? = null
@@ -728,14 +688,23 @@ class MainActivity : AppCompatActivity() {
         }
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
+            clipToPadding = false
             addView(grid)
         }
-        column.addView(scroll, LinearLayout.LayoutParams(
+        card.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
-        root.addView(column)
+        root.addView(card)
         dlg.setContentView(root)
-        dlg.setOnShowListener { first?.requestFocus() }
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        card.alpha = 0f
+        card.scaleX = 0.97f
+        card.scaleY = 0.97f
+        dlg.setOnShowListener {
+            card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180)
+                .setInterpolator(DecelerateInterpolator()).start()
+            first?.requestFocus()
+        }
         dlg.show()
         appsDialog = dlg
     }
@@ -745,16 +714,20 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                topMargin = dp(4)
-                bottomMargin = dp(4)
+                topMargin = dp(2)
+                bottomMargin = dp(2)
             }
-            setPadding(dp(6), dp(10), dp(6), dp(10))
+            setPadding(dp(6), dp(12), dp(6), dp(12))
             isFocusable = true
             isClickable = true
-            background = roundedBg(Color.TRANSPARENT, dp(14))
+            background = GradientDrawable().apply {
+                setColor(Color.TRANSPARENT)
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(2), Color.TRANSPARENT)
+            }
         }
         cell.addView(ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(80), dp(80))
+            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76))
             scaleType = ImageView.ScaleType.FIT_CENTER
             val d = try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
             if (d != null) setImageDrawable(d)
@@ -762,22 +735,22 @@ class MainActivity : AppCompatActivity() {
         })
         val label = TextView(this).apply {
             text = app.label
-            textSize = 15f
-            setTextColor(Color.argb(220, 228, 233, 242))
+            textSize = 14f
+            setTextColor(Color.argb(215, 226, 232, 242))
             gravity = Gravity.CENTER
             maxWidth = dp(150)
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(9), 0, 0)
         }
         cell.addView(label)
         cell.setOnFocusChangeListener { v, hasFocus ->
-            v.animate().scaleX(if (hasFocus) 1.06f else 1f).scaleY(if (hasFocus) 1.06f else 1f)
+            v.animate().scaleX(if (hasFocus) 1.04f else 1f).scaleY(if (hasFocus) 1.04f else 1f)
                 .setDuration(120).start()
-            (v.background as? GradientDrawable)?.setColor(
-                if (hasFocus) Color.argb(255, 32, 35, 43) else Color.TRANSPARENT
-            )
-            label.setTextColor(if (hasFocus) Color.WHITE else Color.argb(220, 228, 233, 242))
+            val bg = v.background as? GradientDrawable
+            bg?.setColor(if (hasFocus) Color.argb(255, 38, 42, 52) else Color.TRANSPARENT)
+            bg?.setStroke(dp(2), if (hasFocus) Color.argb(235, 255, 255, 255) else Color.TRANSPARENT)
+            label.setTextColor(if (hasFocus) Color.WHITE else Color.argb(215, 226, 232, 242))
             label.setTypeface(null, if (hasFocus) Typeface.BOLD else Typeface.NORMAL)
         }
         cell.setOnClickListener { onClick() }
@@ -785,7 +758,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchApp(pkg: String) {
-        val launch = packageManager.getLaunchIntentForPackage(pkg)
+        val launch = AppRepository.launchIntentFor(this, pkg)
         if (launch != null) {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(launch)

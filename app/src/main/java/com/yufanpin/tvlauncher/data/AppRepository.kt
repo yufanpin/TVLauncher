@@ -1,6 +1,7 @@
 package com.yufanpin.tvlauncher.data
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 
@@ -12,8 +13,8 @@ object AppRepository {
         for (pkg in packages) {
             val label = pkg.applicationInfo?.loadLabel(pm)?.toString() ?: pkg.packageName
             if (label.isBlank()) continue
-            // 只保留有启动入口的应用，过滤掉系统服务/库（它们没有可点击的图标）
-            if (pm.getLaunchIntentForPackage(pkg.packageName) == null) continue
+            // 只保留有启动入口的应用（含只有 LEANBACK 入口的电视应用）
+            if (launchIntentFor(context, pkg.packageName) == null) continue
             val isSystem = (pkg.applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM) ?: 0) != 0
             result.add(AppInfo(pkg.packageName, label, isSystem))
         }
@@ -38,11 +39,25 @@ object AppRepository {
         return result.sortedBy { it.label }
     }
 
-    fun isLaunchable(context: Context, pkg: String): Boolean {
-        return try {
-            context.packageManager.getLaunchIntentForPackage(pkg) != null
-        } catch (e: Exception) {
-            false
+    fun isLaunchable(context: Context, pkg: String): Boolean = launchIntentFor(context, pkg) != null
+
+    /** 取启动入口：普通 LAUNCHER 优先，电视应用常只有 LEANBACK 入口 */
+    fun launchIntentFor(context: Context, pkg: String): Intent? {
+        val pm = context.packageManager
+        try {
+            pm.getLaunchIntentForPackage(pkg)?.let { return it }
+            val probe = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+                .setPackage(pkg)
+            val list = pm.queryIntentActivities(probe, 0)
+            if (list.isNotEmpty()) {
+                val ai = list[0].activityInfo
+                return Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+                    .setClassName(ai.packageName, ai.name)
+            }
+        } catch (_: Exception) {
         }
+        return null
     }
 }
