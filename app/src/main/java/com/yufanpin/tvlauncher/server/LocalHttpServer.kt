@@ -350,6 +350,15 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 else f.listFiles()?.forEach { c -> if (c.isDirectory) dirs.add(c.name) else files.add(c.name) }
             }
             val limit = 800
+            if (errText.isEmpty() && dirs.isEmpty() && files.isEmpty()) {
+                // 空目录与「不存在/无权限」在 ls 输出上无法区分，用 test -d 明确判定
+                if (RootHelper.isRootAvailable()) {
+                    val chk = RootHelper.runRoot("test -d ${shQuote(path)} && echo DIR_OK || echo DIR_NO")
+                    if (!chk.contains("DIR_OK")) errText = "目录不存在或无法访问"
+                } else if (!File(path).exists()) {
+                    errText = "目录不存在或无法访问"
+                }
+            }
             val truncated = dirs.size + files.size > limit
             val dirsOut = dirs.sortedBy { it.lowercase() }.take(limit)
             val filesOut = files.sortedBy { it.lowercase() }.take(maxOf(0, limit - dirsOut.size))
@@ -360,7 +369,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             } else {
                 o.put("ok", true)
                 o.put("path", path)
-                o.put("parent", if (path == "/") "/" else path.substringBeforeLast('/', "/"))
+                o.put("parent", if (path == "/") "/" else path.substringBeforeLast('/', "/").ifEmpty { "/" })
                 o.put("dirs", arrD)
                 o.put("files", arrF)
                 o.put("truncated", truncated)
