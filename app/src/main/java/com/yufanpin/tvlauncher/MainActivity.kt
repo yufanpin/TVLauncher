@@ -676,23 +676,37 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.argb(36, 255, 255, 255))
         })
 
+        val cells = apps.map { app ->
+            buildGridCell(app) {
+                launchApp(app.packageName)
+                dlg.dismiss()
+            }
+        }
+        val first = cells.firstOrNull()
+        // 用真实单元格量出单行高度，避免网格测量在权重布局下失真
+        val probe = cells.firstOrNull()
+        val rowH = if (probe == null) dp(120) else {
+            probe.measure(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            maxOf(probe.measuredHeight, dp(96))
+        }
+        val rows = (cells.size + cols - 1) / cols
+        val maxScrollH = resources.displayMetrics.heightPixels - dp(112 + 124)
+        val scrollH = minOf(rows * rowH, maxScrollH)
+
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var row: LinearLayout? = null
-        var first: View? = null
-        apps.forEachIndexed { index, app ->
+        cells.forEachIndexed { index, cell ->
             if (index % cols == 0) {
                 row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 grid.addView(row)
             }
-            val cell = buildGridCell(app) {
-                launchApp(app.packageName)
-                dlg.dismiss()
-            }
-            if (first == null) first = cell
             row?.addView(cell)
         }
         // 最后一行不满 6 个时补占位，避免图标被拉宽
-        val remainder = apps.size % cols
+        val remainder = cells.size % cols
         if (remainder != 0) {
             repeat(cols - remainder) {
                 row?.addView(View(this).apply {
@@ -705,14 +719,6 @@ class MainActivity : AppCompatActivity() {
             clipToPadding = false
             addView(grid)
         }
-        // 先量一遍网格实际高度，再决定滚动区高度：内容少就贴合，多则限高滚动
-        val cardWidth = resources.displayMetrics.widthPixels - dp(128) - dp(84)
-        grid.measure(
-            View.MeasureSpec.makeMeasureSpec(cardWidth, View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        val maxScrollH = resources.displayMetrics.heightPixels - dp(112 + 124)
-        val scrollH = minOf(grid.measuredHeight, maxScrollH)
         card.addView(scroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, scrollH
         ))
