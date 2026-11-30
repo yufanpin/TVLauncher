@@ -106,6 +106,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/hidden" && method == "POST" -> handleHidden(writer, body)
                 path == "/api/order" && method == "POST" -> handleOrder(writer, body)
                 path == "/api/city" && method == "POST" -> handleCity(writer, body)
+                path == "/api/permissions" -> handlePermissions(writer)
                 path == "/api/command" && method == "POST" -> handleCommand(writer, body)
                 else -> respondJson(writer, "{\"error\":\"not found\"}", 404)
             }
@@ -200,6 +201,15 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         } catch (e: Exception) { respondJson(writer, "{\"error\":\"bad\"}", 400) }
     }
 
+    private fun handlePermissions(writer: BufferedWriter) {
+        val o = JSONObject()
+        o.put("root", RootHelper.isRootAvailable())
+        o.put("systemApp", RootHelper.isSystemApp(context))
+        o.put("defaultHome", RootHelper.isDefaultHome(context))
+        o.put("package", context.packageName)
+        respondJson(writer, o.toString())
+    }
+
     private fun handleCommand(writer: BufferedWriter, body: String) {
         var result = "已执行"
         try {
@@ -222,16 +232,35 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 "uninstall" -> {
                     val pkg = j.optString("pkg", "")
                     if (pkg.isNotEmpty()) {
-                        val i = Intent(Intent.ACTION_UNINSTALL_PACKAGE)
-                        i.data = Uri.parse("package:$pkg")
-                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(i)
-                        result = "已发起卸载，请在电视上确认"
+                        result = if (RootHelper.isRootAvailable()) {
+                            val out = RootHelper.runRoot("pm uninstall -k --user 0 $pkg")
+                            if (out.contains("Success", true)) {
+                                broadcastRefresh()
+                                "已静默卸载 $pkg"
+                            } else "卸载失败：$out"
+                        } else {
+                            val i = Intent(Intent.ACTION_UNINSTALL_PACKAGE)
+                            i.data = Uri.parse("package:$pkg")
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(i)
+                            "已发起卸载，请在电视上确认"
+                        }
                     } else result = "缺少包名"
+                }
+                "set_default_home" -> {
+                    result = if (RootHelper.isRootAvailable()) {
+                        val out = RootHelper.runRoot("cmd package set-home-activity ${context.packageName}/${context.packageName}.MainActivity")
+                        "已下发默认桌面设置：$out"
+                    } else "设备未 root，请在系统上手动选择默认桌面"
+                }
+                "grant_all" -> {
+                    result = if (RootHelper.isRootAvailable()) {
+                        RootHelper.grantAll(context)
+                    } else "设备未 root，无法静默授权"
                 }
             }
         } catch (e: Exception) { result = "执行失败：${e.message}" }
-        respondJson(writer, "{\"result\":\"$result\"}")
+        respondJson(writer, JSONObject().put("result", result).toString())
     }
 
     private fun handleLogs(writer: BufferedWriter, socket: Socket, query: Map<String, String>) {

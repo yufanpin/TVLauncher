@@ -54,6 +54,7 @@ button.danger{background:var(--bad);color:#fff}
   <div class="tab" data-t="weather">天气设置</div>
   <div class="tab" data-t="logs">实时日志</div>
   <div class="tab" data-t="cmd">远程指令</div>
+  <div class="tab" data-t="perms">系统权限</div>
 </div>
 
 <div class="panel active" id="p-apps">
@@ -100,6 +101,18 @@ button.danger{background:var(--bad);color:#fff}
   </div>
 </div>
 
+<div class="panel" id="p-perms">
+  <div class="card">
+    <h2>系统权限状态 <button class="ghost sm" onclick="loadPerms()">刷新</button></h2>
+    <div id="permList">加载中…</div>
+    <div class="row" style="margin-top:12px">
+      <button onclick="permCmd('grant_all')">获取全部权限</button>
+      <button onclick="permCmd('set_default_home')">设为默认桌面</button>
+    </div>
+    <div class="note">已 root 的设备可通过 su 静默授权、静默卸载、静默设为默认桌面；未 root 的真实电视需系统签名预装或用户手动确认。</div>
+  </div>
+</div>
+
 <div id="toast"></div>
 <script>
 let TOKEN = localStorage.getItem('tv_token') || '';
@@ -120,7 +133,7 @@ function check(){
       if(r.ok){
         document.getElementById('pairBox').style.display='none';
         connTxt.textContent='已连接 · 已授权';
-        loadApps();loadCity();connectLogs();
+        loadApps();loadCity();connectLogs();loadPerms();
         return true;
       }
       document.getElementById('pairBox').style.display='block';
@@ -144,7 +157,7 @@ function doPair(){
        toast('配对成功');
        document.getElementById('pairBox').style.display='none';
        connTxt.textContent='已连接 · 已授权';
-       loadApps();loadCity();connectLogs();
+       loadApps();loadCity();connectLogs();loadPerms();
      }else toast(d.error||'配对失败');
    }).catch(()=>toast('配对请求失败'));
 }
@@ -156,7 +169,8 @@ function loadApps(){
       d.innerHTML='<span class="nm">'+esc(a.label)+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
         '<button class="sm ghost" onclick="move(\''+a.pkg+'\',-1)">上移</button>'+
         '<button class="sm ghost" onclick="move(\''+a.pkg+'\',1)">下移</button>'+
-        '<button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>';
+        '<button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>'+
+        '<button class="sm danger" onclick="uninstallApp(\''+a.pkg+'\')">卸载</button>';
       el.appendChild(d);
     });
   });
@@ -167,7 +181,20 @@ function toggleHide(pkg,h){api('/api/hidden',{method:'POST',headers:{'Content-Ty
 function loadCity(){api('/api/config').then(r=>r.json()).then(d=>{document.getElementById('city').value=d.city||''})}
 function saveCity(){const c=document.getElementById('city').value.trim();api('/api/city',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city:c})}).then(r=>r.json()).then(()=>toast('已保存'))}
 function cmd(c){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:c})}).then(r=>r.json()).then(d=>toast(d.result||'已下发'))}
-function doUninstall(){const p=document.getElementById('uninstallPkg').value.trim();if(!p){toast('请输入包名');return}api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:'uninstall',pkg:p})}).then(r=>r.json()).then(d=>toast(d.result||'已下发'))}
+function sendCmd(c,pkg){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pkg?{cmd:c,pkg}:{cmd:c})}).then(r=>r.json()).then(d=>{toast(d.result||'已下发');if(c==='uninstall'||c==='grant_all'||c==='set_default_home')setTimeout(()=>{loadApps();loadPerms()},600)})}
+function doUninstall(){const p=document.getElementById('uninstallPkg').value.trim();if(!p){toast('请输入包名');return}if(!confirm('确定卸载 '+p+'？'))return;sendCmd('uninstall',p)}
+function uninstallApp(p){if(!confirm('确定卸载 '+p+'？'))return;sendCmd('uninstall',p)}
+function permCmd(c){sendCmd(c)}
+function loadPerms(){
+  api('/api/permissions').then(r=>r.json()).then(d=>{
+    const el=document.getElementById('permList');
+    const tag=(v)=>'<span class="tag" style="background:'+(v?'#1d4a35':'#4a2a2a')+';color:'+(v?'#3ecf8e':'#f06a6a')+'">'+(v?'是':'否')+'</span>';
+    el.innerHTML='<div class="app-item"><span class="nm">ROOT 权限（su 提权）</span>'+tag(d.root)+'</div>'+
+      '<div class="app-item"><span class="nm">系统应用（priv-app）</span>'+tag(d.systemApp)+'</div>'+
+      '<div class="app-item"><span class="nm">当前默认桌面</span>'+tag(d.defaultHome)+'</div>'+
+      '<div class="app-item"><span class="nm">包名</span><span class="tag">'+esc(d.package)+'</span></div>';
+  }).catch(()=>{document.getElementById('permList').textContent='读取失败'});
+}
 function clearLog(id){document.getElementById(id).innerHTML=''}
 const logSources={};
 function connectLogs(){

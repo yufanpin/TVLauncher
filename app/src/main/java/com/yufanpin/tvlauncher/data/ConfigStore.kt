@@ -53,6 +53,10 @@ object ConfigStore {
         get() { ensure(); return prefs.getString("wallpaper_mode", "default") ?: "default" }
         set(value) { ensure(); prefs.edit().putString("wallpaper_mode", value).apply() }
 
+    var autoSetHome: Boolean
+        get() { ensure(); return prefs.getBoolean("auto_set_home", true) }
+        set(value) { ensure(); prefs.edit().putBoolean("auto_set_home", value).apply() }
+
     fun addHidden(pkg: String) {
         hiddenApps = hiddenApps + pkg
     }

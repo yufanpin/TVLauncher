@@ -12,9 +12,15 @@ object LogReader {
     fun startSystem(onLine: (String) -> Unit, onEnd: () -> Unit): Thread {
         val t = Thread {
             var reader: BufferedReader? = null
+            var proc: Process? = null
             try {
-                val proc = Runtime.getRuntime().exec(arrayOf("logcat", "-v", "threadtime"))
-                reader = BufferedReader(InputStreamReader(proc.inputStream, "UTF-8"))
+                // root 下 logcat 可读全部应用日志；否则只能读本应用可见内容
+                proc = if (RootHelper.isRootAvailable()) {
+                    Runtime.getRuntime().exec(arrayOf("su", "-c", "logcat -v threadtime"))
+                } else {
+                    Runtime.getRuntime().exec(arrayOf("logcat", "-v", "threadtime"))
+                }
+                reader = BufferedReader(InputStreamReader(proc!!.inputStream, "UTF-8"))
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
                     onLine(line!!)
@@ -23,6 +29,7 @@ object LogReader {
                 onLine("[logcat 读取失败] ${e.message}")
             } finally {
                 reader?.close()
+                proc?.destroy()
                 onEnd()
             }
         }
