@@ -282,11 +282,13 @@ class MainActivity : AppCompatActivity() {
             textSize = 82f
             setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.NORMAL)
+            setShadowLayer(10f, 0f, 3f, Color.argb(130, 0, 0, 0))
         }
         weatherDesc = TextView(this).apply {
             text = "获取中…"
             textSize = 30f
             setTextColor(Color.rgb(240, 240, 245))
+            setShadowLayer(8f, 0f, 2f, Color.argb(120, 0, 0, 0))
             setPadding(dp(18), 0, 0, 0)
         }
         weatherRow.addView(weatherTemp)
@@ -295,6 +297,7 @@ class MainActivity : AppCompatActivity() {
             text = ""
             textSize = 23f
             setTextColor(Color.argb(225, 244, 247, 252))
+            setShadowLayer(8f, 0f, 2f, Color.argb(110, 0, 0, 0))
         }
         nowBlock.addView(weatherRow)
         nowBlock.addView(weatherCity)
@@ -423,22 +426,26 @@ class MainActivity : AppCompatActivity() {
                 textSize = 19f
                 setTextColor(if (d.weekday == "今天") Color.rgb(245, 166, 35) else Color.argb(235, 235, 239, 246))
                 setTypeface(typeface, Typeface.BOLD)
+                setShadowLayer(8f, 0f, 2f, Color.argb(130, 0, 0, 0))
             })
             col.addView(TextView(this).apply {
                 text = d.dateLabel
                 textSize = 15f
-                setTextColor(Color.argb(170, 205, 212, 224))
+                setTextColor(Color.argb(190, 215, 222, 232))
+                setShadowLayer(8f, 0f, 2f, Color.argb(130, 0, 0, 0))
             })
             col.addView(TextView(this).apply {
                 text = d.description
                 textSize = 18f
                 setTextColor(Color.WHITE)
+                setShadowLayer(8f, 0f, 2f, Color.argb(130, 0, 0, 0))
                 setPadding(0, dp(4), 0, dp(2))
             })
             col.addView(TextView(this).apply {
                 text = "${d.max}° / ${d.min}°"
                 textSize = 16f
-                setTextColor(Color.argb(220, 224, 230, 240))
+                setTextColor(Color.argb(232, 236, 241, 250))
+                setShadowLayer(8f, 0f, 2f, Color.argb(130, 0, 0, 0))
             })
             forecastRow.addView(col)
         }
