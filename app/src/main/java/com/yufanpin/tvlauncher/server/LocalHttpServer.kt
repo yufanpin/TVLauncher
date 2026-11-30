@@ -83,14 +83,16 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             var body = ""
             val len = headers["content-length"]?.toIntOrNull() ?: 0
             if (len > 0) {
-                val buf = CharArray(len)
+                // Content-Length 是字节数，必须按字节读；按字符读会因 UTF-8 多字节字符而阻塞
+                val bytes = ByteArray(len)
+                val input = socket.getInputStream()
                 var total = 0
                 while (total < len) {
-                    val n = reader.read(buf, total, len - total)
+                    val n = input.read(bytes, total, len - total)
                     if (n <= 0) break
                     total += n
                 }
-                body = String(buf, 0, total)
+                body = String(bytes, 0, total, Charsets.UTF_8)
             }
 
             when {
