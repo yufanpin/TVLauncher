@@ -10,5 +10,10 @@ object RefreshBus {
 
     fun setWeatherListener(l: () -> Unit) { weatherListener = l }
     fun clearWeatherListener() { weatherListener = null }
-    fun emitWeather() { weatherListener?.invoke() }
+    fun emitWeather() {
+        // 异步发射，避免阻塞调用方的 HTTP 线程
+        Thread {
+            try { weatherListener?.invoke() } catch (_: Exception) {}
+        }.apply { isDaemon = true }.start()
+    }
 }
