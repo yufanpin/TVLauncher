@@ -347,26 +347,6 @@ class MainActivity : AppCompatActivity() {
             clipChildren = false
         }
         appsRow.addView(appsScroll)
-        val fadeColor = Color.rgb(10, 11, 15)
-        val fadeW = dp(48)
-        appsRow.addView(View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(fadeW, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-                gravity = Gravity.START
-            }
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.argb(235, 10, 11, 15), Color.argb(0, 10, 11, 15))
-            )
-        })
-        appsRow.addView(View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(fadeW, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-                gravity = Gravity.END
-            }
-            background = GradientDrawable(
-                GradientDrawable.Orientation.RIGHT_LEFT,
-                intArrayOf(Color.argb(235, 10, 11, 15), Color.argb(0, 10, 11, 15))
-            )
-        })
         content.addView(appsRow)
 
         // 底部提示行
