@@ -268,7 +268,11 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(18) }
-            background = roundedBg(Color.argb(70, 90, 100, 110), dp(26))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(140, 10, 12, 17))
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), Color.argb(46, 255, 255, 255))
+            }
             setPadding(dp(32), dp(20), dp(32), dp(20))
             isFocusable = false
             isFocusableInTouchMode = false
@@ -440,10 +444,16 @@ class MainActivity : AppCompatActivity() {
                 }
                 isFocusable = false
             }
+            if (forecastRow.childCount > 0) {
+                forecastRow.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(56)).apply { leftMargin = dp(6) }
+                    setBackgroundColor(Color.argb(46, 255, 255, 255))
+                })
+            }
             col.addView(TextView(this).apply {
                 text = d.weekday
                 textSize = 16f
-                setTextColor(Color.argb(235, 235, 239, 246))
+                setTextColor(if (d.weekday == "今天") Color.rgb(245, 166, 35) else Color.argb(235, 235, 239, 246))
                 setTypeface(typeface, Typeface.BOLD)
             })
             col.addView(TextView(this).apply {
