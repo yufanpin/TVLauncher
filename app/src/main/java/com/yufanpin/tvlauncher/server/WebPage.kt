@@ -219,12 +219,10 @@ function searchCity(){
   }).catch(()=>{el.innerHTML='<div class="note">搜索失败，请检查网络</div>'});
 }
 function chooseCity(c){
-  api('/api/city',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city:c.name,lat:c.lat,lon:c.lon})})
-   .then(r=>r.json()).then(()=>{
-     toast('已设为天气城市：'+c.name);
-     document.getElementById('curCity').textContent=c.name;
-     setTimeout(loadCity,800);
-   });
+  api('/api/city',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city:c.name,lat:c.lat,lon:c.lon})}).catch(()=>{});
+  toast('已设为天气城市：'+c.name);
+  document.getElementById('curCity').textContent=c.name;
+  setTimeout(loadCity,1000);
 }
 function cmd(c){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:c})}).then(r=>r.json()).then(d=>toast(d.result||'已下发'))}
 function sendCmd(c,pkg){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pkg?{cmd:c,pkg}:{cmd:c})}).then(r=>r.json()).then(d=>{toast(d.result||'已下发');if(c==='uninstall'||c==='grant_all'||c==='set_default_home')setTimeout(()=>{loadApps();loadPerms()},600)})}

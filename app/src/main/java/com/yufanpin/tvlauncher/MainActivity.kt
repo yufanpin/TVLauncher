@@ -52,7 +52,7 @@ class MainActivity : AppCompatActivity() {
     private val weatherRunnable = object : Runnable {
         override fun run() {
             loadWeather()
-            handler.postDelayed(this, 600_000)
+            handler.postDelayed(this, 180_000)
         }
     }
 
