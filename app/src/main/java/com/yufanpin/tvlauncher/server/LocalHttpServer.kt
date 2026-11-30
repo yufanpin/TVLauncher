@@ -53,9 +53,35 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
     private fun handle(socket: Socket) {
         try {
             socket.soTimeout = 0
-            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), "UTF-8"))
+            val input = socket.getInputStream()
             val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), "UTF-8"))
-            val requestLine = reader.readLine() ?: return
+            // 按字节逐个读头部行，直到空行；body 用同一个流按 Content-Length 字节数读，避免字节/字符混用导致阻塞
+            val headerBytes = java.io.ByteArrayOutputStream()
+            val one = ByteArray(1)
+            var lineBuf = StringBuilder()
+            var contentLength = 0
+            val headers = mutableMapOf<String, String>()
+            var requestLine = ""
+            var readingHeaders = true
+            while (readingHeaders) {
+                val n = input.read(one, 0, 1)
+                if (n <= 0) return
+                val b = one[0].toInt()
+                if (b == 10.toInt()) {
+                    val line = lineBuf.toString().trimEnd('\r')
+                    lineBuf.setLength(0)
+                    if (requestLine.isEmpty()) {
+                        requestLine = line
+                    } else if (line.isEmpty()) {
+                        readingHeaders = false
+                    } else {
+                        val h = line.split(":", limit = 2)
+                        if (h.size == 2) headers[h[0].lowercase()] = h[1].trim()
+                    }
+                } else {
+                    lineBuf.append(b.toChar())
+                }
+            }
             val parts = requestLine.split(" ")
             if (parts.size < 2) { socket.close(); return }
             val method = parts[0]
@@ -71,24 +97,14 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             } else path = rawPath
 
             var token = query["token"] ?: ""
-            val headers = mutableMapOf<String, String>()
-            var line: String?
-            while (reader.readLine().also { line = it } != null && line!!.isNotEmpty()) {
-                val h = line!!.split(":", limit = 2)
-                if (h.size == 2) {
-                    headers[h[0].lowercase()] = h[1].trim()
-                    if (h[0].lowercase() == "x-token") token = h[1].trim()
-                }
-            }
+            headers.forEach { (k, v) -> if (k == "x-token") token = v }
+            contentLength = headers["content-length"]?.toIntOrNull() ?: 0
             var body = ""
-            val len = headers["content-length"]?.toIntOrNull() ?: 0
-            if (len > 0) {
-                // Content-Length 是字节数，必须按字节读；按字符读会因 UTF-8 多字节字符而阻塞
-                val bytes = ByteArray(len)
-                val input = socket.getInputStream()
+            if (contentLength > 0) {
+                val bytes = ByteArray(contentLength)
                 var total = 0
-                while (total < len) {
-                    val n = input.read(bytes, total, len - total)
+                while (total < contentLength) {
+                    val n = input.read(bytes, total, contentLength - total)
                     if (n <= 0) break
                     total += n
                 }
