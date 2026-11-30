@@ -458,7 +458,7 @@ class MainActivity : AppCompatActivity() {
         }
         val plate = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp), dp(iconSizeDp))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             background = ring
             clipToOutline = false
             clipChildren = false
@@ -475,12 +475,7 @@ class MainActivity : AppCompatActivity() {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
             scaleType = ImageView.ScaleType.FIT_CENTER
-            clipToOutline = true
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(v: View, o: Outline) {
-                    o.setRoundRect(0, 0, v.width, v.height, dp(36).toFloat())
-                }
-            }
+            clipToOutline = false
             val d = try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
             if (d != null) setImageDrawable(d)
             else setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(36)))
@@ -509,7 +504,7 @@ class MainActivity : AppCompatActivity() {
             v.animate().scaleX(scale).scaleY(scale)
                 .translationY(if (hasFocus) -dp(4).toFloat() else 0f)
                 .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
-            ring.setColor(if (hasFocus) Color.argb(34, 255, 255, 255) else Color.TRANSPARENT)
+            ring.setColor(if (hasFocus) Color.argb(235, 12, 13, 17) else Color.argb(70, 12, 13, 17))
             ring.setStroke(
                 if (hasFocus) dp(4) else dp(1),
                 if (hasFocus) Color.WHITE else Color.argb(30, 255, 255, 255)
