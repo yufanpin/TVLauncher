@@ -1,29 +1,294 @@
 # 客厅桌面（TV Launcher）
 
-一个安卓 TV 桌面启动器，Emotn 风格：全屏壁纸 + 天气卡片 + 底部常用应用横排 + 焦点放大。
-内置局域网 Web 管理后台，可在浏览器里管理应用、调整排序、隐藏应用、查看实时系统/内核日志、下发远程指令。
+一个用 Kotlin 从零写的 Android TV 桌面启动器，遥控器优先，附带局域网 Web 管理后台。
 
-## 功能
+桌面由本项目自行设计与实现：全屏壁纸 + 半透明信息卡片 + 白色圆角焦点环 + 固定 5 个收藏位；后台是一个单文件渲染的网页（无前端框架），跑在设备本机的 8080 端口，用 6 位配对码换取访问令牌。
 
-- **桌面**：全屏壁纸、实时天气（Open-Meteo）、时间、横向应用列表、遥控器焦点放大。
-- **局域网后台**：浏览器访问 `http://设备IP:8080`，首次需输入电视屏幕显示的 6 位配对码。
-  - 应用管理：隐藏/显示、上移下移调整顺序。
-  - 天气城市设置。
-  - 实时日志：系统日志 `logcat`、内核日志 `dmesg`（需 root）。
-  - 远程指令：打开系统设置、返回桌面、刷新、卸载应用（弹系统确认）。
-- **开机自启**：接收 `BOOT_COMPLETED` 自动拉起桌面与后台服务。
-- **默认桌面**：Manifest 声明 `category.HOME`，安装后按 Home 键可选为本桌面。
+- 适用设备：Android 7.0 及以上（`minSdk 24`，`targetSdk 34`）的智能电视、电视盒子、投影
+- 目标场景：给电视换一个干净、可远程管理的桌面；家里老人小孩只用遥控器也能操作
+- 需要 root 才能完整发挥（静默安装卸载、任意目录读写、内核日志），非 root 也能正常当桌面用，只是部分能力会降级
 
-## 构建
+---
 
-由 GitHub Actions 自动编译，推送到 `main` 后到 Actions 页面下载 `tvlauncher-apk` 产物（含 debug 与 release）。
+## 一、桌面端功能（全部可只用遥控器完成）
+
+### 1. 固定 5 个收藏应用
+
+桌面应用行只显示**后台选定的最多 5 个应用**，顺序由后台决定，不再把几十个应用平铺上去。
+
+- 后台没选过时，自动取前 5 个可启动应用并写回配置，避免首次安装是空桌面
+- 收藏的应用被卸载后自动跳过，剩余不足 5 个时按实际数量居中排列（左右留白一致）
+- 图标不垫底板，直接浮在壁纸上；名称带轻微阴影保证亮壁纸下也能读
+
+### 2. 「全部应用」面板（遥控器下键呼出）
+
+桌面不放大堆图标，需要时再叫出来：
+
+- 前提：后台「允许遥控器呼出『全部应用』」开关已打开；关闭后完全无法呼出
+- 操作：焦点停在桌面任一应用上，按**下键**弹出面板；6 列网格，方向键选择，OK 直接启动，返回键关闭
+- 关闭后焦点自动回到原来的应用，不会出现"没有焦点、遥控器失灵"的状态
+- 面板是深色半透明卡片 + 壁纸模糊背景，高度贴合内容（应用少时不会撑满全屏）
+- 只列有启动入口的应用，**包含只有 LEANBACK 入口的电视专用应用**（很多 TV 应用没有普通 LAUNCHER 入口，不会漏）
+
+### 3. 天气与 5 天预报
+
+- 当前天气：温度（大字号）、天气现象、城市名
+- 未来 5 天：星期、日期（月/日）、天气、最高/最低温，"今天"用强调色标出
+- 数据来源 Open-Meteo，无需 API Key；当前天气与预报合并为一次请求
+- 刷新节奏：时间每 30 秒、天气每 3 分钟
+- 天气卡整块**不参与焦点**，遥控器不会停在这上面，只作展示
+
+### 4. 焦点与导航
+
+- 选中态：白色 4dp 圆角环 + 深色内衬 + 1.06 倍放大 + 上浮 + 投影，图标与环之间留 16dp 间隙，不会被图标自身的白边"吃掉"
+- 焦点记忆：打开应用再返回、后台改动后重载，都回到上次停留的应用
+- 上键：跳到右上角「设置」按钮（该按钮可在后台隐藏，隐藏后上键不再跳转）
+- 下键：呼出全部应用面板（需开关打开）
+- 菜单键：临时显示后台地址与配对码，6 秒后自动收起
+- 返回键：不退出桌面，保持在首页
+
+### 5. 其他
+
+- 壁纸全屏居中裁切
+- 应用启动逻辑：优先普通 `LAUNCHER` 入口，取不到再回退 `LEANBACK` 入口
+- 桌面元素尺寸按屏幕高度分档（≥700dp / ≥620dp / 更小），保证名称和图标都不被裁切
+
+---
+
+## 二、Web 管理后台
+
+浏览器打开 `http://电视IP:8080`，首次访问需要输入电视上显示的 6 位配对码，之后令牌存在浏览器 `localStorage`。
+
+| 页签 | 能做什么 |
+|---|---|
+| **应用管理** | ① 桌面 5 个应用：加入、移出、上移、下移；② 全部应用：搜索、加入桌面、隐藏/显示、卸载；③ 「允许遥控器呼出全部应用」开关；④「全部显示」一键取消所有隐藏 |
+| **天气设置** | 当前天气与未来 5 天预览；按中文名搜索城市（支持县级市）并切换，桌面立即更新 |
+| **实时日志** | 系统日志 `logcat`、内核日志 `dmesg`，按间隔轮询，可清屏 |
+| **远程指令** | 打开系统设置、返回桌面、刷新桌面 |
+| **系统权限** | root 状态、是否系统应用、是否当前默认桌面、包名；「获取全部权限」「设为默认桌面」；「桌面常显后台地址与配对码」开关；「右上角显示设置按钮」开关 |
+| **存储与文件** | 内存与磁盘占用条；上传 APK 并安装；目录浏览与跳转；上传文件（选择 / 拖拽 / 页面内 Ctrl+V 粘贴）；删除文件或文件夹（递归删除，带安全护栏） |
+
+删除的安全护栏：拒绝删除 `/`、`/sdcard`、`/data` 等根目录与一级目录，拒绝删除本应用自身的数据目录；删除后会用文件系统真实状态复核，共享挂载或只读分区会明确提示原因。
+
+鉴权：除 `/api/ping`、`/api/pair` 外，所有接口都要带请求头 `X-Token`。
+
+---
+
+## 三、系统集成
+
+- **默认桌面**：Manifest 声明 `category.HOME`；已 root 且 `auto_set_home` 为真时，应用启动后自动把自己设为默认桌面（`cmd package set-home-activity`）
+- **开机自启**：接收 `BOOT_COMPLETED` / `LOCKED_BOOT_COMPLETED`，拉起桌面与后台服务
+- **常驻服务**：`LocalServerService` 前台服务承载 HTTP 服务，端口 8080
+- **root 增强**：静默卸载（`pm uninstall -k --user 0`）、批量授权运行时权限、读取内核日志、读写 `/sdcard` 与系统目录
+
+---
+
+## 四、快速开始
+
+### 1. 拿到 APK
+
+推送到 `main` 后由 GitHub Actions 自动编译，到 Actions 页面下载产物 `tvlauncher-apk`（含 debug 与 release）：
 
 ```bash
-# 本地如需手动构建（非必須）
+git clone <本仓库地址>
+cd TVLauncher
+git push origin main      # 触发 .github/workflows/build.yml
+```
+
+本地手动构建（非必须，需要 Android SDK 34 + JDK 17）：
+
+```bash
 gradle assembleDebug
 ```
 
-## 说明
+### 2. 安装
 
-- 内核日志读取依赖设备 root；普通设备会收到提示。
-- 卸载、设为默认桌面受 Android 系统权限限制，普通权限需用户确认一次；预装为系统应用可实现静默。
+```bash
+adb connect 电视IP:5555           # 电视需开启网络调试
+adb install -r app-debug.apk
+```
+
+也可以用 U 盘拷进去用电视上的文件管理器安装。
+
+### 3. 设为默认桌面
+
+- 已 root：装好后直接打开应用，会自动设为默认桌面
+- 未 root：按 Home 键，在系统弹窗里选择「客厅桌面」并勾选"始终"
+
+### 4. 配对后台
+
+1. 电视桌面底部会显示「管理后台: http://<IP>:8080」和 6 位配对码；若后台关掉了常显，在电视上按**菜单键**临时唤出
+2. 电脑/手机连同一个局域网，打开该地址
+3. 输入配对码 → 配对成功后即可管理
+
+### 5. 配置桌面
+
+进入「应用管理」：把想放桌面的应用点「加入桌面」（最多 5 个，可上移下移），再按需要打开「允许遥控器呼出全部应用」。
+
+---
+
+## 五、后台接口一览
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/`、`/admin` | 管理后台页面 |
+| GET | `/api/ping` | 存活探测，无需鉴权 |
+| POST | `/api/pair` | 用 `{"code":"123456"}` 换 `token`，无需鉴权 |
+| GET | `/api/apps` | 全部应用，含 `label/system/launchable/hidden/favorite` |
+| GET | `/api/config` | 当前配置（城市、经纬度、收藏、各开关） |
+| POST | `/api/favorites` | `{"pkgs":[...]}` 设置桌面 5 个应用及顺序 |
+| POST | `/api/allapps` | `{"enabled":true}` 是否允许呼出全部应用 |
+| POST | `/api/admininfo` | `{"show":true}` 常显地址；`{"showSettings":false}` 隐藏设置按钮 |
+| POST | `/api/hidden` | `{"pkg":"...","hide":true}` 隐藏/显示应用 |
+| POST | `/api/unhideall` | 取消全部隐藏 |
+| POST | `/api/order` | 旧版排序接口（`{"pkg":"...","dir":1}`），收藏模型下桌面顺序以 `/api/favorites` 为准 |
+| GET | `/api/weather` | 当前天气 + `daily` 数组（5 天：weekday/date/desc/max/min） |
+| GET | `/api/city/search?q=` | 城市名检索（返回候选与经纬度） |
+| POST | `/api/city` | `{"city":"会昌县","lat":...,"lon":...}` 切换城市 |
+| GET | `/api/logs?type=logcat\|dmesg` | 拉取日志 |
+| GET | `/api/permissions` | root / 系统应用 / 默认桌面 / 包名 |
+| GET | `/api/storage` | 内存与磁盘占用 |
+| GET | `/api/files?path=/sdcard` | 目录列表（目录与文件分开返回） |
+| POST | `/api/delete` | `{"path":"/sdcard/Download/x.apk"}` 删除文件或文件夹 |
+| POST | `/api/upload?name=&path=` | 原始二进制上传到指定目录 |
+| POST | `/api/install?name=` | 上传 APK 并触发安装 |
+| POST | `/api/command` | `{"cmd":"open_settings\|home\|refresh\|uninstall\|set_default_home\|grant_all","pkg":"可选"}` |
+
+---
+
+## 六、配置项
+
+存放于 `SharedPreferences` 文件 `launcher_config`：
+
+| 键 | 类型 | 默认 | 含义 |
+|---|---|---|---|
+| `favorites` | string | 空 | 桌面 5 个应用包名，逗号分隔，顺序即桌面顺序 |
+| `all_apps_enabled` | bool | false | 是否允许遥控器下键呼出全部应用 |
+| `hidden_apps` | string set | 空 | 被隐藏的应用（桌面与全部应用面板都不出现） |
+| `app_order` | string | 空 | 旧版全量排序（保留兼容） |
+| `weather_city` / `weather_lat` / `weather_lon` | string / float | Hangzhou / 30.27 / 120.15 | 天气城市与坐标 |
+| `show_admin_info` | bool | false | 桌面是否常显地址与配对码（关闭时按菜单键临时显示） |
+| `show_settings_button` | bool | true | 右上角「设置」按钮是否显示 |
+| `last_focused_pkg` | string | 空 | 上次焦点所在应用，用于恢复选中位置 |
+| `pair_code` | string | 空 | 6 位配对码（首次启动生成） |
+| `admin_token` | string | 空 | 后台访问令牌 |
+| `wallpaper_mode` | string | default | 壁纸模式（预留） |
+| `auto_set_home` | bool | true | root 下是否自动设为默认桌面 |
+
+---
+
+## 七、目录结构
+
+```
+TVLauncher/
+├─ .github/workflows/build.yml          # CI：JDK17 + Gradle 8.7，编 debug/release 并上传产物
+├─ app/
+│  ├─ build.gradle.kts                  # compileSdk 34 / minSdk 24 / targetSdk 34，versionName 1.0
+│  └─ src/main/
+│     ├─ AndroidManifest.xml            # HOME category、BOOT_COMPLETED、前台服务、权限声明
+│     ├─ java/com/yufanpin/tvlauncher/
+│     │  ├─ LauncherApp.kt              # Application：初始化配置、root 下自动设默认桌面
+│     │  ├─ MainActivity.kt             # 桌面 UI 全部逻辑（布局、焦点、天气卡、全部应用面板）
+│     │  ├─ BootReceiver.kt             # 开机自启
+│     │  ├─ data/
+│     │  │  ├─ AppInfo.kt               # 应用模型（包名/名称/是否系统）
+│     │  │  ├─ AppRepository.kt         # 应用列表、启动入口（LAUNCHER 优先，回退 LEANBACK）
+│     │  │  └─ ConfigStore.kt           # SharedPreferences 配置封装
+│     │  ├─ server/
+│     │  │  ├─ LocalHttpServer.kt       # 后台 HTTP 服务与全部 /api 路由
+│     │  │  ├─ LocalServerService.kt    # 承载 HTTP 服务的前台服务
+│     │  │  ├─ WebPage.kt               # 后台页面（HTML/CSS/JS 全部内联，无前端框架）
+│     │  │  ├─ RootHelper.kt            # su 调用、root 检测、批量授权
+│     │  │  ├─ LogReader.kt             # logcat / dmesg 读取
+│     │  │  └─ RefreshBus.kt            # 后台改动通知桌面刷新
+│     │  └─ weather/
+│     │     ├─ WeatherRepository.kt     # Open-Meteo 请求、天气代码转中文、5 天预报解析
+│     │     └─ CitySearch.kt            # 中文城市名检索
+│     └─ res/
+│        ├─ drawable-nodpi/wallpaper.png
+│        ├─ mipmap/ic_launcher.xml
+│        ├─ values/{strings,styles}.xml
+│        └─ xml/network_security_config.xml
+├─ build.gradle.kts / settings.gradle.kts / gradle.properties
+└─ README.md
+```
+
+---
+
+## 八、实现要点
+
+- **零第三方 UI 库**：桌面与后台界面都不用 Compose、不用 Glide/Coil，布局全部代码构建，图标直接取 `PackageManager` 的 drawable
+- **后台页面单文件**：`WebPage.kt` 里内联 HTML/CSS/JS，服务端只输出字符串，改动无需重新打包前端资源
+- **玻璃质感**：把壁纸缩小到 1/24 再放大做模糊当作卡片底，叠加半透明遮罩与 1px 描边；位图 drawable 需屏蔽固有尺寸，否则会把 `WRAP_CONTENT` 的卡片撑到全屏
+- **焦点策略**：应用项自身可聚焦，选中态用独立 `GradientDrawable` 圆环（不画在被图标覆盖的容器背景上）；面板高度按"实测单元格高度 × 行数"计算，避免末行被裁
+- **删除复核**：删除后不信任命令回显，用 `test -e` 复核真实状态；共享挂载 / 只读分区会给出针对性提示
+
+---
+
+## 九、权限说明
+
+| 权限 | 用途 |
+|---|---|
+| `INTERNET` / `ACCESS_NETWORK_STATE` / `ACCESS_WIFI_STATE` | 天气请求、取本机 IP、后台服务 |
+| `QUERY_ALL_PACKAGES` | 枚举已安装应用（Android 11+ 必需） |
+| `RECEIVE_BOOT_COMPLETED` | 开机自启 |
+| `FOREGROUND_SERVICE` / `WAKE_LOCK` / `POST_NOTIFICATIONS` | 保活后台 HTTP 服务 |
+| `READ_LOGS` | 读取 logcat（非 root 常被系统拒绝） |
+| `READ/WRITE_EXTERNAL_STORAGE` | 文件浏览与上传 |
+| `CALL_PHONE`、`CAMERA`、`READ_CONTACTS`、定位等 | 仅用于「获取全部权限」时批量授予其他应用，本应用自身不使用 |
+
+---
+
+## 十、已知限制
+
+- 端口固定 **8080**，不与其它服务冲突时才能正常启动
+- **非 root** 时：内核日志不可用、卸载会弹系统确认、`/sdcard` 之外的路径无法读写、无法静默设为默认桌面
+- **Android 11+ 分区存储**：对 `/sdcard` 的任意写入依赖 root；无 root 时文件管理只对应用自身可访问目录有效
+- **MuMu 等模拟器**：`Download / Pictures / Music / Movies / Screenshots / DCIM·Camera` 会被挂载成宿主共享目录，该驱动只允许删除文件与一级空目录，删除嵌套文件夹会返回 `Text file busy`；另外模拟器 `screencap` 常返回全黑，这是模拟器行为，真机不受影响
+- 界面语言目前只有简体中文
+- 天气依赖外网访问 `api.open-meteo.com`，断网时显示「天气暂不可用」
+
+---
+
+## 十一、安全建议
+
+- 后台只应在**可信局域网**内使用：配对码 + 令牌等于设备的完整控制权（可卸载应用、删任意文件、执行 root 命令）
+- 不要做公网端口映射或内网穿透暴露 8080
+- 配对的令牌保存在浏览器本地，公共设备上用完建议清理浏览器数据
+- root 设备上「存储与文件」的删除是不可恢复的，操作前确认路径
+
+---
+
+## 十二、常见问题
+
+**Q：桌面看不到后台地址和配对码？**
+后台默认不常显。在电视上按遥控器**菜单键**，会临时显示 6 秒；也可以在后台「系统权限」里打开「桌面常显后台地址与配对码」。
+
+**Q：按 Home 键没反应 / 回到别的桌面？**
+没有设为默认桌面。root 设备打开一次本应用会自动设置；否则按 Home 键在弹窗里选「客厅桌面」并勾选"始终"。
+
+**Q：某个电视应用在桌面/全部应用里找不到？**
+先看是否被「隐藏」，用后台的「全部显示」恢复；如果仍然没有，说明该应用没有可启动入口（纯服务/库），属于正常过滤。
+
+**Q：按下键没有弹出全部应用？**
+后台「应用管理 → 允许遥控器呼出全部应用」开关未打开。
+
+**Q：天气一直是「获取中…」？**
+设备需要能访问 `api.open-meteo.com`；企业路由/软路由做了 DNS 拦截时会失败。
+
+**Q：删除文件夹提示"仍然存在"？**
+多数是共享挂载或只读分区（模拟器共享目录、系统分区）。提示里会写明原因，换到普通存储目录再试。
+
+**Q：后台打不开？**
+确认电视与电脑在同一网段、端口 8080 没被占用（可看桌面底部地址是否正常显示）；部分路由开启了 AP 隔离会导致互相访问不到。
+
+---
+
+## 十三、数据来源与致谢
+
+- 天气与城市检索数据来自 [Open-Meteo](https://open-meteo.com/)，免费且无需 API Key
+- 应用图标取自系统 `PackageManager`，不内置任何第三方图标资源
+
+## 十四、许可
+
+仓库暂未附带 LICENSE 文件，默认保留所有权利。转载、二次分发或商用前请先与作者联系。
