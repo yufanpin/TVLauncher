@@ -51,6 +51,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
     }
 
     private fun handle(socket: Socket) {
+        var keepOpen = false
         try {
             socket.soTimeout = 0
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), "UTF-8"))
@@ -99,7 +100,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/pair" && method == "POST" -> handlePair(writer, body)
                 // 其余 API 一律要求已配对且 token 匹配；未配对(adminToken 为空)时全部拒绝
                 path.startsWith("/api/") && !isAuthed(token) -> respondJson(writer, "{\"error\":\"未授权\"}", 401)
-                path == "/api/logs" && method == "GET" -> handleLogs(writer, socket, query)
+                path == "/api/logs" && method == "GET" -> { keepOpen = true; handleLogs(writer, socket, query) }
                 path == "/api/apps" -> handleApps(writer)
                 path == "/api/config" -> handleConfig(writer)
                 path == "/api/hidden" && method == "POST" -> handleHidden(writer, body)
@@ -110,6 +111,8 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             }
         } catch (e: Exception) {
             try { socket.close() } catch (_: Exception) {}
+        } finally {
+            if (!keepOpen) try { socket.close() } catch (_: Exception) {}
         }
     }
 
@@ -245,7 +248,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                     writer.flush()
                 } catch (_: Exception) {}
             }
-            val end: () -> Unit = { try { socket.close() } catch (_: Exception) {} }
+            val end: () -> Unit = { send("[日志流已结束]") }
+            send("[日志流已连接：${if (type == "kernel") "内核日志 dmesg" else "系统日志 logcat"}]")
+            send("[提示] 系统日志仅显示本应用可见内容；内核日志需设备 root 才能读取")
             if (type == "kernel") LogReader.startKernel(send, end) else LogReader.startSystem(send, end)
             // 保持连接直到客户端断开
             while (!socket.isClosed) {

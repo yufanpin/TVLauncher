@@ -108,10 +108,24 @@ const connTxt = document.getElementById('connTxt');
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.className='show';setTimeout(()=>t.className='',2000)}
 function api(path,opt){opt=opt||{};opt.headers=opt.headers||{};opt.headers['X-Token']=TOKEN;return fetch(path,opt)}
 function check(){
-  api('/api/ping').then(r=>r.json()).then(d=>{
+  fetch('/api/ping').then(r=>r.json()).then(d=>{
     conn.className='dot on';connTxt.textContent='已连接';
-    document.getElementById('pairBox').style.display='none';
-    loadApps();loadCity();connectLogs();
+    return api('/api/config').then(r=>{
+      if(r.status===401){
+        TOKEN='';localStorage.removeItem('tv_token');
+        document.getElementById('pairBox').style.display='block';
+        connTxt.textContent='已连接 · 待配对';
+        return false;
+      }
+      if(r.ok){
+        document.getElementById('pairBox').style.display='none';
+        connTxt.textContent='已连接 · 已授权';
+        loadApps();loadCity();connectLogs();
+        return true;
+      }
+      document.getElementById('pairBox').style.display='block';
+      return false;
+    });
   }).catch(()=>{conn.className='dot';connTxt.textContent='未连接'});
 }
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
@@ -122,8 +136,17 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
 });
 function doPair(){
   const code=document.getElementById('pairInput').value.trim();
+  if(code.length!==6){toast('请输入 6 位配对码');return}
   fetch('/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})})
-   .then(r=>r.json()).then(d=>{if(d.token){TOKEN=d.token;localStorage.setItem('tv_token',TOKEN);toast('配对成功');check()}else toast(d.error||'配对失败')});
+   .then(r=>r.json()).then(d=>{
+     if(d.token){
+       TOKEN=d.token;localStorage.setItem('tv_token',TOKEN);
+       toast('配对成功');
+       document.getElementById('pairBox').style.display='none';
+       connTxt.textContent='已连接 · 已授权';
+       loadApps();loadCity();connectLogs();
+     }else toast(d.error||'配对失败');
+   }).catch(()=>toast('配对请求失败'));
 }
 function loadApps(){
   api('/api/apps').then(r=>r.json()).then(list=>{
@@ -146,22 +169,25 @@ function saveCity(){const c=document.getElementById('city').value.trim();api('/a
 function cmd(c){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:c})}).then(r=>r.json()).then(d=>toast(d.result||'已下发'))}
 function doUninstall(){const p=document.getElementById('uninstallPkg').value.trim();if(!p){toast('请输入包名');return}api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:'uninstall',pkg:p})}).then(r=>r.json()).then(d=>toast(d.result||'已下发'))}
 function clearLog(id){document.getElementById(id).innerHTML=''}
-let logInited=false;
+const logSources={};
 function connectLogs(){
-  if(logInited)return;logInited=true;
+  if(!TOKEN)return;
   streamLog('sysLog','/api/logs?type=system');
   streamLog('kernLog','/api/logs?type=kernel');
 }
 function streamLog(elId,path){
   const box=document.getElementById(elId);
-  const es=new EventSource(path+'&token='+encodeURIComponent(TOKEN));
+  const url=path+'&token='+encodeURIComponent(TOKEN);
+  if(logSources[elId] && logSources[elId]._url===url)return;
+  if(logSources[elId]){logSources[elId].close();delete logSources[elId]}
+  const es=new EventSource(url);es._url=url;logSources[elId]=es;
   es.onmessage=e=>{
     const d=document.createElement('div');d.className='line';d.textContent=e.data;
     box.appendChild(d);
     box.scrollTop=box.scrollHeight;
     if(box.childNodes.length>800)box.removeChild(box.firstChild);
   };
-  es.onerror=()=>{/* 自动重连 */}
+  es.onerror=()=>{};
 }
 check();
 setInterval(check,15000);
