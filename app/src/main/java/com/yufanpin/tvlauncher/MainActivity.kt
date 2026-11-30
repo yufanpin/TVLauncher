@@ -611,7 +611,7 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
         }
-        layers.add(GradientDrawable().apply { setColor(Color.argb(scrimAlpha, 12, 15, 21)) })
+        layers.add(GradientDrawable().apply { setColor(Color.argb(scrimAlpha, 16, 20, 27)) })
         layers.add(GradientDrawable().apply {
             setColor(Color.TRANSPARENT)
             cornerRadius = dp(radiusDp).toFloat()
@@ -631,7 +631,7 @@ class MainActivity : AppCompatActivity() {
         }
         val dlg = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         // 半透明遮罩，让弹层与桌面有层次
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.argb(132, 6, 8, 12)) }
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.argb(172, 6, 8, 12)) }
 
         val cols = 6
         val card = LinearLayout(this).apply {
