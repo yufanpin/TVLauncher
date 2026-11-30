@@ -694,7 +694,7 @@ class MainActivity : AppCompatActivity() {
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             )
-            maxOf(probe.measuredHeight, dp(96))
+            maxOf(probe.measuredHeight, dp(96)) + dp(7)   // 含上下间距，避免末行被裁
         }
         val rows = (cells.size + cols - 1) / cols
         val maxScrollH = resources.displayMetrics.heightPixels - dp(112 + 124)
