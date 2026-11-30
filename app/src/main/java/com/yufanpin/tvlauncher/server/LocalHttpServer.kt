@@ -208,8 +208,6 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                     ConfigStore.weatherLat = j.optDouble("lat", ConfigStore.weatherLat)
                     ConfigStore.weatherLon = j.optDouble("lon", ConfigStore.weatherLon)
                 }
-                // 通知桌面立即刷新天气
-                RefreshBus.emitWeather()
             }
             respondJson(writer, "{\"ok\":true}")
         } catch (e: Exception) { respondJson(writer, "{\"error\":\"bad\"}", 400) }

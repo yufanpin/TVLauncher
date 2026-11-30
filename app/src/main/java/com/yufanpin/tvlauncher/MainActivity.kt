@@ -49,6 +49,12 @@ class MainActivity : AppCompatActivity() {
             handler.postDelayed(this, 30_000)
         }
     }
+    private val weatherRunnable = object : Runnable {
+        override fun run() {
+            loadWeather()
+            handler.postDelayed(this, 600_000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,16 +63,17 @@ class MainActivity : AppCompatActivity() {
         requestPermissionsIfNeeded()
         LocalServerService.start(this)
         clockRunnable.run()
-        loadWeather()
         loadApps()
         generatePairCodeIfNeeded()
         showLocalIp()
         RefreshBus.setListener { handler.post { loadApps() } }
         RefreshBus.setWeatherListener { handler.post { loadWeather() } }
+        weatherRunnable.run()
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(clockRunnable)
+        handler.removeCallbacks(weatherRunnable)
         RefreshBus.clearListener()
         RefreshBus.clearWeatherListener()
         super.onDestroy()
