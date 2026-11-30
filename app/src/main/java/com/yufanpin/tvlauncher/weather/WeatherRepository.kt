@@ -3,6 +3,7 @@ package com.yufanpin.tvlauncher.weather
 import com.yufanpin.tvlauncher.data.ConfigStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -13,13 +14,33 @@ data class Weather(
     val city: String
 )
 
+/** 单日预报：日期、星期、天气描述、最高/最低温 */
+data class DailyWeather(
+    val dateLabel: String,
+    val weekday: String,
+    val description: String,
+    val max: Int,
+    val min: Int
+)
+
+data class WeatherBundle(
+    val current: Weather,
+    val daily: List<DailyWeather>
+)
+
 object WeatherRepository {
-    suspend fun fetch(): Weather = withContext(Dispatchers.IO) {
+
+    suspend fun fetch(): Weather = fetchBundle().current
+
+    suspend fun fetchBundle(): WeatherBundle = withContext(Dispatchers.IO) {
         val city = ConfigStore.weatherCity
         val lat = ConfigStore.weatherLat
         val lon = ConfigStore.weatherLon
         try {
-            val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code&timezone=auto"
+            val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                "&current=temperature_2m,weather_code" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
+                "&forecast_days=5&timezone=auto"
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.connectTimeout = 8000
             conn.readTimeout = 8000
@@ -29,9 +50,50 @@ object WeatherRepository {
             val current = data.getJSONObject("current")
             val temp = current.getDouble("temperature_2m").toInt().toString()
             val wcode = current.getInt("weather_code")
-            Weather("$temp°C", describe(wcode), city)
+            val weather = Weather("$temp°C", describe(wcode), city)
+            WeatherBundle(weather, parseDaily(data.optJSONObject("daily")))
         } catch (e: Exception) {
-            Weather("--°C", "天气暂不可用", city)
+            WeatherBundle(Weather("--°C", "天气暂不可用", city), emptyList())
+        }
+    }
+
+    private fun parseDaily(daily: JSONObject?): List<DailyWeather> {
+        if (daily == null) return emptyList()
+        val dates: JSONArray = daily.optJSONArray("time") ?: return emptyList()
+        val codes: JSONArray = daily.optJSONArray("weather_code") ?: return emptyList()
+        val maxs: JSONArray = daily.optJSONArray("temperature_2m_max") ?: return emptyList()
+        val mins: JSONArray = daily.optJSONArray("temperature_2m_min") ?: return emptyList()
+        val n = minOf(dates.length(), codes.length(), maxs.length(), mins.length())
+        val out = mutableListOf<DailyWeather>()
+        for (i in 0 until n) {
+            val date = dates.optString(i, "")
+            if (date.isEmpty()) continue
+            out.add(
+                DailyWeather(
+                    dateLabel = date.drop(5).replace("-", "/"),
+                    weekday = weekdayOf(date, i),
+                    description = describe(codes.optInt(i, 0)),
+                    max = maxs.optDouble(i, 0.0).toInt(),
+                    min = mins.optDouble(i, 0.0).toInt()
+                )
+            )
+        }
+        return out
+    }
+
+    private val WEEK = arrayOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")
+
+    private fun weekdayOf(date: String, index: Int): String {
+        if (index == 0) return "今天"
+        return try {
+            val d = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(date)
+            if (d == null) "" else {
+                val c = java.util.Calendar.getInstance()
+                c.time = d
+                WEEK[c.get(java.util.Calendar.DAY_OF_WEEK) - 1]
+            }
+        } catch (e: Exception) {
+            ""
         }
     }
 
@@ -44,6 +106,7 @@ object WeatherRepository {
         61, 63, 65, 66, 67 -> "雨"
         71, 73, 75, 77 -> "雪"
         80, 81, 82 -> "阵雨"
+        85, 86 -> "阵雪"
         95, 96, 99 -> "雷雨"
         else -> "多云"
     }

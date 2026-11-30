@@ -126,6 +126,8 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/apps" -> handleApps(writer)
                 path == "/api/config" -> handleConfig(writer)
                 path == "/api/admininfo" && method == "POST" -> handleAdminInfo(writer, body)
+                path == "/api/favorites" && method == "POST" -> handleFavorites(writer, body)
+                path == "/api/allapps" && method == "POST" -> handleAllApps(writer, body)
                 path == "/api/weather" -> handleWeather(writer)
                 path == "/api/hidden" && method == "POST" -> handleHidden(writer, body)
                 path == "/api/order" && method == "POST" -> handleOrder(writer, body)
@@ -167,12 +169,13 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
 
     private fun handleApps(writer: BufferedWriter) {
         val hidden = ConfigStore.hiddenApps
-        val order = ConfigStore.appOrder
-        // 分组：0=桌面可见(可启动且未隐藏，按自定义顺序) 1=已隐藏(可启动) 2=无入口(系统服务/库)
-        fun group(a: AppInfo, launchable: Boolean): Int = when {
-            launchable && !hidden.contains(a.packageName) -> 0
-            launchable -> 1
-            else -> 2
+        val favs = ConfigStore.favorites
+        // 分组：0=桌面收藏(按收藏顺序) 1=可启动未隐藏 2=可启动已隐藏 3=无启动入口
+        fun group(app: AppInfo, launchable: Boolean): Int = when {
+            launchable && !hidden.contains(app.packageName) && favs.contains(app.packageName) -> 0
+            launchable && !hidden.contains(app.packageName) -> 1
+            launchable -> 2
+            else -> 3
         }
         val decorated = AppRepository.listAllApps(context).map { app ->
             val launchable = AppRepository.isLaunchable(context, app.packageName)
@@ -182,7 +185,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             compareBy<Triple<AppInfo, Boolean, Int>> { it.third }
                 .thenBy {
                     if (it.third == 0) {
-                        val i = order.indexOf(it.first.packageName)
+                        val i = favs.indexOf(it.first.packageName)
                         if (i >= 0) i else Int.MAX_VALUE
                     } else Int.MAX_VALUE
                 }
@@ -196,6 +199,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             o.put("system", app.isSystem)
             o.put("launchable", launchable)
             o.put("hidden", hidden.contains(app.packageName))
+            o.put("favorite", favs.contains(app.packageName))
             arr.put(o)
         }
         respondJson(writer, arr.toString())
@@ -208,6 +212,8 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         o.put("lon", ConfigStore.weatherLon)
         o.put("showAdminInfo", ConfigStore.showAdminInfo)
         o.put("showSettingsButton", ConfigStore.showSettingsButton)
+        o.put("favorites", JSONArray(ConfigStore.favorites))
+        o.put("allAppsEnabled", ConfigStore.allAppsEnabled)
         respondJson(writer, o.toString())
     }
 
@@ -221,6 +227,29 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         } catch (e: Exception) {
             respondJson(writer, "{\"error\":\"bad\"}", 400)
         }
+    }
+
+    private fun handleFavorites(writer: BufferedWriter, body: String) {
+        try {
+            val arr = JSONObject(body).optJSONArray("pkgs") ?: JSONArray()
+            val list = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val p = arr.optString(i, "")
+                if (p.isNotEmpty() && !list.contains(p)) list.add(p)
+            }
+            ConfigStore.favorites = list
+            broadcastRefresh()
+            respondJson(writer, JSONObject().put("ok", true).put("favorites", JSONArray(ConfigStore.favorites)).toString())
+        } catch (e: Exception) { respondJson(writer, "{\"error\":\"bad\"}", 400) }
+    }
+
+    private fun handleAllApps(writer: BufferedWriter, body: String) {
+        try {
+            val enabled = JSONObject(body).optBoolean("enabled", false)
+            ConfigStore.allAppsEnabled = enabled
+            broadcastRefresh()
+            respondJson(writer, "{\"ok\":true,\"allAppsEnabled\":$enabled}")
+        } catch (e: Exception) { respondJson(writer, "{\"error\":\"bad\"}", 400) }
     }
 
     private fun handleHidden(writer: BufferedWriter, body: String) {
@@ -276,11 +305,22 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
 
     private fun handleWeather(writer: BufferedWriter) {
         kotlinx.coroutines.runBlocking {
-            val w = com.yufanpin.tvlauncher.weather.WeatherRepository.fetch()
+            val bundle = com.yufanpin.tvlauncher.weather.WeatherRepository.fetchBundle()
             val o = JSONObject()
-            o.put("temperature", w.temperature)
-            o.put("description", w.description)
-            o.put("city", w.city)
+            o.put("temperature", bundle.current.temperature)
+            o.put("description", bundle.current.description)
+            o.put("city", bundle.current.city)
+            val arr = JSONArray()
+            bundle.daily.forEach { d ->
+                val j = JSONObject()
+                j.put("weekday", d.weekday)
+                j.put("date", d.dateLabel)
+                j.put("desc", d.description)
+                j.put("max", d.max)
+                j.put("min", d.min)
+                arr.put(j)
+            }
+            o.put("daily", arr)
             respondJson(writer, o.toString())
         }
     }

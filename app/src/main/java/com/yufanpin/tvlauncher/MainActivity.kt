@@ -1,6 +1,7 @@
 package com.yufanpin.tvlauncher
 
 import android.Manifest
+import android.app.Dialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -44,11 +45,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settingsBtn: TextView
     private val appItems = mutableListOf<View>()
     private val appViews = mutableMapOf<String, View>()
+    private var appsDialog: Dialog? = null
     private var iconSizeDp = 168
     private var labelSizeSp = 21f
     private lateinit var weatherTemp: TextView
     private lateinit var weatherDesc: TextView
     private lateinit var weatherCity: TextView
+    private lateinit var forecastRow: LinearLayout
     private lateinit var timeText: TextView
     private lateinit var pairCodeText: TextView
     private lateinit var ipText: TextView
@@ -85,6 +88,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        appsDialog?.dismiss()
         handler.removeCallbacks(clockRunnable)
         handler.removeCallbacks(weatherRunnable)
         RefreshBus.clearListener()
@@ -257,43 +261,56 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(settingsBtn)
         content.addView(topBar)
 
-        // 天气卡片
+        // 天气卡片：左侧当前天气，右侧 5 天预报；整体只展示，不参与遥控器焦点
         val weatherCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(dp(560), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(18)
-            }
-            background = roundedBg(Color.argb(70, 90, 100, 110), dp(28))
-            setPadding(dp(32), dp(24), dp(32), dp(24))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(18) }
+            background = roundedBg(Color.argb(70, 90, 100, 110), dp(26))
+            setPadding(dp(32), dp(20), dp(32), dp(20))
+            isFocusable = false
+            isFocusableInTouchMode = false
+            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
+        val nowBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val weatherRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         weatherTemp = TextView(this).apply {
             text = "--°C"
-            textSize = 68f
+            textSize = 64f
             setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.NORMAL)
         }
-        weatherTemp.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        )
         weatherDesc = TextView(this).apply {
             text = "获取中…"
-            textSize = 26f
+            textSize = 24f
             setTextColor(Color.rgb(240, 240, 245))
-            setPadding(dp(20), 0, 0, 0)
+            setPadding(dp(18), 0, 0, 0)
         }
         weatherRow.addView(weatherTemp)
         weatherRow.addView(weatherDesc)
         weatherCity = TextView(this).apply {
             text = ""
-            textSize = 20f
+            textSize = 19f
             setTextColor(Color.argb(210, 230, 230, 235))
         }
-        weatherCard.addView(weatherRow)
-        weatherCard.addView(weatherCity)
+        nowBlock.addView(weatherRow)
+        nowBlock.addView(weatherCity)
+        weatherCard.addView(nowBlock)
+        weatherCard.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        })
+        forecastRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = false
+            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        }
+        weatherCard.addView(forecastRow)
         content.addView(weatherCard)
 
         // 弹性空间
@@ -402,10 +419,50 @@ class MainActivity : AppCompatActivity() {
         weatherTemp.text = "--°C"
         weatherDesc.text = "获取中…"
         lifecycleScope.launch {
-            val w = WeatherRepository.fetch()
-            weatherTemp.text = w.temperature
-            weatherDesc.text = w.description
-            weatherCity.text = w.city
+            val bundle = WeatherRepository.fetchBundle()
+            weatherTemp.text = bundle.current.temperature
+            weatherDesc.text = bundle.current.description
+            weatherCity.text = bundle.current.city
+            renderForecast(bundle.daily)
+        }
+    }
+
+    /** 5 天预报：星期 / 日期 / 天气 / 最高最低温 */
+    private fun renderForecast(daily: List<com.yufanpin.tvlauncher.weather.DailyWeather>) {
+        if (!::forecastRow.isInitialized) return
+        forecastRow.removeAllViews()
+        daily.take(5).forEach { d ->
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(dp(104), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    leftMargin = dp(6)
+                }
+                isFocusable = false
+            }
+            col.addView(TextView(this).apply {
+                text = d.weekday
+                textSize = 16f
+                setTextColor(Color.argb(235, 235, 239, 246))
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            col.addView(TextView(this).apply {
+                text = d.dateLabel
+                textSize = 13f
+                setTextColor(Color.argb(170, 205, 212, 224))
+            })
+            col.addView(TextView(this).apply {
+                text = d.description
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                setPadding(0, dp(4), 0, dp(2))
+            })
+            col.addView(TextView(this).apply {
+                text = "${d.max}° / ${d.min}°"
+                textSize = 14f
+                setTextColor(Color.argb(220, 224, 230, 240))
+            })
+            forecastRow.addView(col)
         }
     }
 
@@ -414,9 +471,10 @@ class MainActivity : AppCompatActivity() {
         appsContainer.removeAllViews()
         appItems.clear()
         appViews.clear()
+        if (appsDialog?.isShowing == true) appsDialog?.dismiss()
         val hidden = ConfigStore.hiddenApps
-        val apps = AppRepository.listApps(this).filter { it.packageName !in hidden }
-        if (apps.isEmpty()) {
+        val launchable = AppRepository.listApps(this).filter { it.packageName !in hidden }
+        if (launchable.isEmpty()) {
             appsContainer.addView(TextView(this).apply {
                 text = "暂无应用"
                 setTextColor(Color.WHITE)
@@ -424,16 +482,55 @@ class MainActivity : AppCompatActivity() {
             })
             return
         }
-        for (app in apps) {
+        // 桌面只显示后台选定的 5 个应用；首次使用或收藏全部失效时自动取前 5 个并写回配置
+        var shown = ConfigStore.favorites.mapNotNull { pkg ->
+            launchable.firstOrNull { it.packageName == pkg }
+        }
+        if (shown.isEmpty()) {
+            shown = launchable.take(5)
+            ConfigStore.favorites = shown.map { it.packageName }
+        }
+        for (app in shown) {
             val item = buildAppItem(app)
             appsContainer.addView(item)
             appItems.add(item)
             appViews[app.packageName] = item
         }
-        // 重新加载后把焦点还给上次停留的应用，避免每次回桌面都跳回第一个
-        val target = appItems.getOrNull(apps.indexOfFirst { it.packageName == lastFocused })
+        // 后台开启「全部应用」后，行末出现入口磁贴
+        if (ConfigStore.allAppsEnabled) {
+            val tile = buildAllAppsTile()
+            appsContainer.addView(tile)
+            appItems.add(tile)
+        }
+        val target = appItems.getOrNull(shown.indexOfFirst { it.packageName == lastFocused })
             ?: appItems.firstOrNull() ?: return
         target.post { if (!target.hasFocus()) target.requestFocus() }
+    }
+
+    /** 统一的焦点视觉：白环 + 深色内衬 + 轻微放大上浮 */
+    private fun applyFocusEffect(item: View, ring: GradientDrawable, plate: FrameLayout, name: TextView?, memoryPkg: String?) {
+        item.setOnFocusChangeListener { v, hasFocus ->
+            val scale = if (hasFocus) 1.06f else 1f
+            v.animate().scaleX(scale).scaleY(scale)
+                .translationY(if (hasFocus) -dp(4).toFloat() else 0f)
+                .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
+            ring.setColor(if (hasFocus) Color.argb(235, 12, 13, 17) else Color.argb(70, 12, 13, 17))
+            ring.setStroke(
+                if (hasFocus) dp(4) else dp(1),
+                if (hasFocus) Color.WHITE else Color.argb(30, 255, 255, 255)
+            )
+            plate.invalidate()
+            plate.elevation = if (hasFocus) dp(18).toFloat() else 0f
+            name?.setTextColor(if (hasFocus) Color.WHITE else Color.argb(225, 232, 236, 244))
+            name?.setTypeface(null, if (hasFocus) Typeface.BOLD else Typeface.NORMAL)
+            (name?.background as? GradientDrawable)?.setColor(
+                if (hasFocus) Color.argb(160, 16, 18, 24) else Color.TRANSPARENT
+            )
+            if (hasFocus) {
+                if (memoryPkg != null) ConfigStore.lastFocusedPkg = memoryPkg
+                scrollItemIntoView(v)
+            }
+        }
     }
 
     private fun buildAppItem(app: AppInfo): View {
@@ -449,8 +546,6 @@ class MainActivity : AppCompatActivity() {
             clipToPadding = false
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
-
-        // 焦点环：画在图标四周的内边距区域，不会被图标盖住
         val ring = GradientDrawable().apply {
             cornerRadius = dp(44).toFloat()
             setColor(Color.TRANSPARENT)
@@ -468,9 +563,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-
-        // 图标：统一圆角裁切，方形图标也有一致外观
-        val icon = ImageView(this).apply {
+        plate.addView(ImageView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
@@ -479,9 +572,7 @@ class MainActivity : AppCompatActivity() {
             val d = try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
             if (d != null) setImageDrawable(d)
             else setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(36)))
-        }
-        plate.addView(icon)
-
+        })
         val name = TextView(this).apply {
             text = app.label
             textSize = labelSizeSp
@@ -498,30 +589,79 @@ class MainActivity : AppCompatActivity() {
         ).apply { topMargin = dp(9) }
         item.addView(plate)
         item.addView(name)
+        applyFocusEffect(item, ring, plate, name, app.packageName)
+        item.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        if (::settingsBtn.isInitialized && settingsBtn.visibility == View.VISIBLE) {
+                            settingsBtn.requestFocus(); true
+                        } else false
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        if (ConfigStore.allAppsEnabled) { showAllAppsDialog(); true } else false
+                    }
+                    else -> false
+                }
+            } else false
+        }
+        item.setOnClickListener { launchApp(app.packageName) }
+        return item
+    }
 
-        item.setOnFocusChangeListener { v, hasFocus ->
-            val scale = if (hasFocus) 1.06f else 1f
-            v.animate().scaleX(scale).scaleY(scale)
-                .translationY(if (hasFocus) -dp(4).toFloat() else 0f)
-                .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
-            ring.setColor(if (hasFocus) Color.argb(235, 12, 13, 17) else Color.argb(70, 12, 13, 17))
-            ring.setStroke(
-                if (hasFocus) dp(4) else dp(1),
-                if (hasFocus) Color.WHITE else Color.argb(30, 255, 255, 255)
-            )
-            plate.invalidate()
-            plate.elevation = if (hasFocus) dp(18).toFloat() else 0f
-            name.setTextColor(if (hasFocus) Color.WHITE else Color.argb(225, 232, 236, 244))
-            name.setTypeface(null, if (hasFocus) Typeface.BOLD else Typeface.NORMAL)
-            (name.background as? GradientDrawable)?.setColor(
-                if (hasFocus) Color.argb(160, 16, 18, 24) else Color.TRANSPARENT
-            )
-            if (hasFocus) {
-                ConfigStore.lastFocusedPkg = app.packageName
-                scrollItemIntoView(v)
+    /** 行末「全部应用」入口磁贴 */
+    private fun buildAllAppsTile(): View {
+        val item = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { rightMargin = dp(22) }
+            isFocusable = true
+            isClickable = true
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+        }
+        val ring = GradientDrawable().apply {
+            cornerRadius = dp(44).toFloat()
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(1), Color.argb(30, 255, 255, 255))
+        }
+        val plate = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp), dp(iconSizeDp))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = ring
+            clipChildren = false
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) {
+                    o.setRoundRect(0, 0, v.width, v.height, dp(44).toFloat())
+                }
             }
         }
-        // 遥控器向上离开应用行 → 去顶部设置按钮；其余交给系统默认焦点搜索
+        plate.addView(TextView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            text = "▦"
+            gravity = Gravity.CENTER
+            textSize = iconSizeDp / 2.6f
+            setTextColor(Color.argb(235, 236, 240, 246))
+        })
+        val name = TextView(this).apply {
+            text = "全部应用"
+            textSize = labelSizeSp
+            setTextColor(Color.argb(225, 232, 236, 244))
+            setPadding(dp(12), dp(7), dp(12), dp(4))
+            gravity = Gravity.CENTER
+            background = roundedBg(Color.TRANSPARENT, dp(10))
+        }
+        name.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(9) }
+        item.addView(plate)
+        item.addView(name)
+        applyFocusEffect(item, ring, plate, name, null)
         item.setOnKeyListener { _, keyCode, event ->
             if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
                 if (::settingsBtn.isInitialized && settingsBtn.visibility == View.VISIBLE) {
@@ -529,19 +669,122 @@ class MainActivity : AppCompatActivity() {
                 } else false
             } else false
         }
-        item.setOnClickListener {
-            val launch = packageManager.getLaunchIntentForPackage(app.packageName)
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(launch)
-            } else {
-                Toast.makeText(this, "该应用不可直接打开", Toast.LENGTH_SHORT).show()
-            }
-        }
+        item.setOnClickListener { showAllAppsDialog() }
         return item
     }
 
-    /** 让获得焦点的图标滚动到可视区域中间，横向列表再长也能看见当前选中项 */
+    /** 全部应用面板：6 列网格，遥控器选择，返回键关闭 */
+    private fun showAllAppsDialog() {
+        if (appsDialog?.isShowing == true) return
+        val hidden = ConfigStore.hiddenApps
+        val apps = AppRepository.listApps(this).filter { it.packageName !in hidden }
+        if (apps.isEmpty()) {
+            Toast.makeText(this, "没有可打开的应用", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val dlg = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.argb(243, 1, 2, 4)) }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(64), dp(40), dp(64), dp(40))
+        }
+        column.addView(TextView(this).apply {
+            text = "全部应用"
+            textSize = 28f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+        })
+        column.addView(TextView(this).apply {
+            text = "方向键选择 · OK 打开 · 返回键关闭"
+            textSize = 15f
+            setTextColor(Color.argb(170, 210, 216, 226))
+            setPadding(0, dp(6), 0, dp(16))
+        })
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val cols = 6
+        var row: LinearLayout? = null
+        var first: View? = null
+        apps.forEachIndexed { index, app ->
+            if (index % cols == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                grid.addView(row)
+            }
+            val cell = buildGridCell(app) {
+                launchApp(app.packageName)
+                dlg.dismiss()
+            }
+            if (first == null) first = cell
+            row?.addView(cell)
+        }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(grid)
+        }
+        column.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        root.addView(column)
+        dlg.setContentView(root)
+        dlg.setOnShowListener { first?.requestFocus() }
+        dlg.show()
+        appsDialog = dlg
+    }
+
+    private fun buildGridCell(app: AppInfo, onClick: () -> Unit): View {
+        val cell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(4)
+            }
+            setPadding(dp(6), dp(10), dp(6), dp(10))
+            isFocusable = true
+            isClickable = true
+            background = roundedBg(Color.TRANSPARENT, dp(14))
+        }
+        cell.addView(ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(80), dp(80))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val d = try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
+            if (d != null) setImageDrawable(d)
+            else setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(18)))
+        })
+        val label = TextView(this).apply {
+            text = app.label
+            textSize = 15f
+            setTextColor(Color.argb(220, 228, 233, 242))
+            gravity = Gravity.CENTER
+            maxWidth = dp(150)
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(8), 0, 0)
+        }
+        cell.addView(label)
+        cell.setOnFocusChangeListener { v, hasFocus ->
+            v.animate().scaleX(if (hasFocus) 1.06f else 1f).scaleY(if (hasFocus) 1.06f else 1f)
+                .setDuration(120).start()
+            (v.background as? GradientDrawable)?.setColor(
+                if (hasFocus) Color.argb(255, 32, 35, 43) else Color.TRANSPARENT
+            )
+            label.setTextColor(if (hasFocus) Color.WHITE else Color.argb(220, 228, 233, 242))
+            label.setTypeface(null, if (hasFocus) Typeface.BOLD else Typeface.NORMAL)
+        }
+        cell.setOnClickListener { onClick() }
+        return cell
+    }
+
+    private fun launchApp(pkg: String) {
+        val launch = packageManager.getLaunchIntentForPackage(pkg)
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(launch)
+        } else {
+            Toast.makeText(this, "该应用不可直接打开", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 让获得焦点的图标滚动到可视区域中间 */
     private fun scrollItemIntoView(v: View) {
         if (!::appsScroll.isInitialized) return
         val target = v.left + v.width / 2 - appsScroll.width / 2

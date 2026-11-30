@@ -76,6 +76,22 @@ object ConfigStore {
         get() { ensure(); return prefs.getBoolean("show_settings_button", true) }
         set(value) { ensure(); prefs.edit().putBoolean("show_settings_button", value).apply() }
 
+    /** 桌面显示的 5 个应用（顺序即桌面顺序） */
+    var favorites: List<String>
+        get() {
+            ensure()
+            return prefs.getString("favorites", "")!!.split(",").filter { it.isNotEmpty() }.take(5)
+        }
+        set(value) {
+            ensure()
+            prefs.edit().putString("favorites", value.take(5).joinToString(",")).apply()
+        }
+
+    /** 是否允许在桌面用遥控器下键呼出「全部应用」面板 */
+    var allAppsEnabled: Boolean
+        get() { ensure(); return prefs.getBoolean("all_apps_enabled", false) }
+        set(value) { ensure(); prefs.edit().putBoolean("all_apps_enabled", value).apply() }
+
     var autoSetHome: Boolean
         get() { ensure(); return prefs.getBoolean("auto_set_home", true) }
         set(value) { ensure(); prefs.edit().putBoolean("auto_set_home", value).apply() }

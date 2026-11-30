@@ -86,6 +86,13 @@ button.danger{background:var(--bad);color:#fff}
 .sw .track::before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
 .sw input:checked+.track{background:var(--acc)}
 .sw input:checked+.track::before{transform:translateX(22px)}
+.forecast{display:flex;gap:10px;flex-wrap:wrap}
+.fc{flex:1;min-width:120px;text-align:center;background:#14171d;border:1px solid var(--line);border-radius:10px;padding:10px 6px}
+.fc .w{font-size:13px;font-weight:600;color:var(--txt)}
+.fc .d{font-size:11px;color:var(--sub);margin-top:2px}
+.fc .s{font-size:13px;color:var(--txt);margin-top:6px}
+.fc .t{font-size:12px;color:var(--sub);margin-top:2px}
+.fc.today{border-color:var(--acc);background:#221d14}
 </style>
 </head>
 <body>
@@ -106,10 +113,19 @@ button.danger{background:var(--bad);color:#fff}
 
 <div class="panel active" id="p-apps">
   <div class="card">
-    <h2>应用管理（搜索 / 排序 / 隐藏 / 卸载）</h2>
+    <h2>桌面显示的应用（最多 5 个）</h2>
+    <div id="favList">加载中…</div>
+    <div class="app-item" style="border:none;padding:10px 0 0">
+      <span class="nm">允许遥控器呼出「全部应用」</span>
+      <label class="sw"><input type="checkbox" id="allAppsSw" onchange="setAllApps(this.checked)"><span class="track"></span></label>
+    </div>
+    <div class="note">桌面只显示上面这 5 个应用，顺序按此处排列。开启开关后，桌面应用行末会出现「全部应用」磁贴，按遥控器下键也能弹出全部应用面板；关闭后完全不可见。</div>
+  </div>
+  <div class="card">
+    <h2>全部应用（加入桌面 / 隐藏 / 卸载）</h2>
     <input id="appSearch" class="app-search" placeholder="搜索应用名称或包名…" oninput="renderApps()">
     <div id="appList">加载中…</div>
-    <div class="note">桌面可见应用排在最前并支持上移/下移排序；点“隐藏”后从桌面消失并自动排到后面；无启动入口的系统服务排在最后。</div>
+    <div class="note">「加入桌面」把应用放进上面的 5 个位置；「隐藏」会让应用在桌面和全部应用面板里都不出现。</div>
   </div>
 </div>
 
@@ -126,6 +142,8 @@ button.danger{background:var(--bad);color:#fff}
       <button onclick="searchCity()">搜索</button>
     </div>
     <div id="cityResults"><div class="note">支持全国市县中文名，输入后点搜索选择即可，桌面天气会立即更新。</div></div>
+    <h2 style="margin-top:16px">未来 5 天</h2>
+    <div id="forecastRow" class="forecast"><div class="note">加载中…</div></div>
   </div>
 </div>
 
@@ -262,8 +280,51 @@ function doPair(){
    }).catch(()=>toast('配对请求失败'));
 }
 let ALL_APPS=[];
+let FAVS=[];
 function loadApps(){
+  api('/api/config').then(r=>r.json()).then(c=>{
+    FAVS=c.favorites||[];
+    const sw=document.getElementById('allAppsSw');
+    if(sw) sw.checked=!!c.allAppsEnabled;
+    renderFavs();
+  }).catch(()=>{});
   api('/api/apps').then(r=>r.json()).then(list=>{ALL_APPS=list;renderApps()});
+}
+function labelOf(pkg){const a=ALL_APPS.find(x=>x.pkg===pkg);return a?a.label:pkg}
+function renderFavs(){
+  const el=document.getElementById('favList');
+  if(!el)return;
+  if(!FAVS.length){el.innerHTML='<div class="note">还没有选应用，到下面「全部应用」里点「加入桌面」</div>';return}
+  el.innerHTML='';
+  FAVS.forEach((pkg,i)=>{
+    const d=document.createElement('div');d.className='app-item';
+    d.innerHTML='<span class="tag" style="background:#3a3320;color:var(--acc)">'+(i+1)+'</span>'+
+      '<span class="nm">'+esc(labelOf(pkg))+' <span class="tag">'+esc(pkg)+'</span></span>'+
+      '<button class="sm ghost" onclick="favMove('+i+',-1)">上移</button>'+
+      '<button class="sm ghost" onclick="favMove('+i+',1)">下移</button>'+
+      '<button class="sm danger" onclick="favRemoveAt('+i+')">移出</button>';
+    el.appendChild(d);
+  });
+}
+function saveFavs(){
+  api('/api/favorites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pkgs:FAVS})})
+   .then(r=>r.json()).then(()=>{toast('已更新桌面应用');loadApps()})
+   .catch(()=>toast('保存失败，请检查连接'));
+}
+function favAdd(pkg){
+  if(FAVS.length>=5){toast('最多 5 个，请先移出一个');return}
+  if(FAVS.indexOf(pkg)<0){FAVS.push(pkg);saveFavs()}
+}
+function favRemoveAt(i){FAVS.splice(i,1);saveFavs()}
+function favRemoveByPkg(pkg){const i=FAVS.indexOf(pkg);if(i>=0)favRemoveAt(i)}
+function favMove(i,d){
+  const j=i+d;if(j<0||j>=FAVS.length)return;
+  const t=FAVS[i];FAVS[i]=FAVS[j];FAVS[j]=t;saveFavs();
+}
+function setAllApps(v){
+  api('/api/allapps',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:v})})
+   .then(r=>r.json()).then(()=>toast(v?'已开启：桌面可呼出全部应用':'已关闭：只能看到桌面的 5 个应用'))
+   .catch(()=>toast('设置失败，请检查连接'));
 }
 function renderApps(){
   const q=(document.getElementById('appSearch').value||'').toLowerCase().trim();
@@ -273,9 +334,13 @@ function renderApps(){
   list.forEach(a=>{
     const d=document.createElement('div');d.className='app-item'+(a.hidden?' hidden':'');
     const sys=a.system?'<span class="tag badge">系统</span>':'';
+    const isFav=FAVS.indexOf(a.pkg)>=0?'<span class="tag badge">桌面</span>':'';
     const noLaunch=a.launchable?'':'<span class="tag">无入口</span>';
-    d.innerHTML='<span class="nm">'+esc(a.label)+sys+noLaunch+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
-      (a.launchable?'<button class="sm ghost" onclick="move(\''+a.pkg+'\',-1)">上移</button><button class="sm ghost" onclick="move(\''+a.pkg+'\',1)">下移</button><button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>':'')+
+    d.innerHTML='<span class="nm">'+esc(a.label)+sys+isFav+noLaunch+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
+      (a.launchable?((FAVS.indexOf(a.pkg)>=0)
+        ?'<button class="sm ghost" onclick="favRemoveByPkg(\''+a.pkg+'\')">移出桌面</button>'
+        :'<button class="sm" onclick="favAdd(\''+a.pkg+'\')">加入桌面</button>')
+        +'<button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>':'')+
       '<button class="sm danger" onclick="uninstallApp(\''+a.pkg+'\')">卸载</button>';
     el.appendChild(d);
   });
@@ -289,6 +354,23 @@ function loadCity(){
     return api('/api/weather').then(w=>w.json()).then(w=>{
       document.getElementById('curTemp').textContent=w.temperature||'--°C';
       document.getElementById('curDesc').textContent=w.description||'';
+      const el=document.getElementById('forecastRow');
+      if(el){
+        const list=w.daily||[];
+        if(!list.length){el.innerHTML='<div class="note">暂无预报数据</div>'}
+        else{
+          el.innerHTML='';
+          list.forEach((d,i)=>{
+            const c=document.createElement('div');
+            c.className='fc'+(i===0?' today':'');
+            c.innerHTML='<div class="w">'+esc(d.weekday)+'</div>'+
+              '<div class="d">'+esc(d.date)+'</div>'+
+              '<div class="s">'+esc(d.desc)+'</div>'+
+              '<div class="t">'+d.max+'° / '+d.min+'°</div>';
+            el.appendChild(c);
+          });
+        }
+      }
     });
   }).catch(()=>{});
 }
