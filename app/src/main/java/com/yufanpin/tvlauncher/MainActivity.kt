@@ -268,13 +268,8 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(18) }
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.argb(72, 200, 214, 232), Color.argb(34, 140, 158, 180))
-            ).apply {
-                cornerRadius = dp(26).toFloat()
-                setStroke(dp(1), Color.argb(72, 255, 255, 255))
-            }
+            background = glassBackground(26, 132)
+            clipToOutline = true
             setPadding(dp(36), dp(24), dp(36), dp(24))
             elevation = dp(6).toFloat()
             outlineProvider = object : ViewOutlineProvider() {
@@ -308,7 +303,7 @@ class MainActivity : AppCompatActivity() {
         weatherCity = TextView(this).apply {
             text = ""
             textSize = 23f
-            setTextColor(Color.argb(210, 230, 230, 235))
+            setTextColor(Color.argb(225, 244, 247, 252))
         }
         nowBlock.addView(weatherRow)
         nowBlock.addView(weatherCity)
@@ -626,7 +621,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 毛玻璃底：壁纸缩放到 1/24 再放大实现模糊，叠加半透明遮罩与细描边 */
-    private fun glassBackground(): android.graphics.drawable.LayerDrawable {
+    private fun glassBackground(radiusDp: Int = 30, scrimAlpha: Int = 196): android.graphics.drawable.LayerDrawable {
         val layers = ArrayList<android.graphics.drawable.Drawable>()
         try {
             val src = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.wallpaper)
@@ -639,10 +634,10 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (_: Exception) {
         }
-        layers.add(GradientDrawable().apply { setColor(Color.argb(196, 12, 15, 21)) })
+        layers.add(GradientDrawable().apply { setColor(Color.argb(scrimAlpha, 12, 15, 21)) })
         layers.add(GradientDrawable().apply {
             setColor(Color.TRANSPARENT)
-            cornerRadius = dp(30).toFloat()
+            cornerRadius = dp(radiusDp).toFloat()
             setStroke(dp(1), Color.argb(76, 255, 255, 255))
         })
         return android.graphics.drawable.LayerDrawable(layers.toTypedArray())
