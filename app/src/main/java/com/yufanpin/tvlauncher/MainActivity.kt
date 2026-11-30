@@ -752,8 +752,10 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(2)
+                leftMargin = dp(7)
+                rightMargin = dp(7)
+                topMargin = dp(3)
+                bottomMargin = dp(3)
             }
             setPadding(dp(8), dp(10), dp(8), dp(10))
             isFocusable = true
