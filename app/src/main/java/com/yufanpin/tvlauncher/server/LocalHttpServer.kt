@@ -132,6 +132,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/city/search" -> handleCitySearch(writer, query)
                 path == "/api/permissions" -> handlePermissions(writer)
                 path == "/api/storage" -> handleStorage(writer)
+                path == "/api/files" -> handleFiles(writer, query)
                 path == "/api/install" && method == "POST" -> handleInstall(writer, bodyBytes, query)
                 path == "/api/upload" && method == "POST" -> handleUpload(writer, bodyBytes, query)
                 path == "/api/command" && method == "POST" -> handleCommand(writer, body)
@@ -315,6 +316,61 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         respondJson(writer, o.toString())
     }
 
+    /** 单引号安全转义，供 su shell 使用 */
+    private fun shQuote(p: String): String = "'" + p.replace("'", "'\\''") + "'"
+
+    private fun handleFiles(writer: BufferedWriter, query: Map<String, String>) {
+        val o = JSONObject()
+        try {
+            var path = (query["path"] ?: "").trim()
+            if (path.isEmpty()) path = "/sdcard"
+            if (!path.startsWith("/")) path = "/$path"
+            while (path.length > 1 && path.endsWith("/")) path = path.dropLast(1)
+            val dirs = mutableListOf<String>()
+            val files = mutableListOf<String>()
+            var errText = ""
+            if (RootHelper.isRootAvailable()) {
+                // ls -ap：目录名带尾部斜杠，能可靠区分目录与文件（不受文件名含空格影响）
+                val out = RootHelper.runRoot("ls -ap ${shQuote(path)}")
+                if (out.contains("No such file", true) || out.contains("Not a directory", true)) {
+                    errText = "目录不存在"
+                } else if (out.contains("Permission denied", true)) {
+                    errText = "没有读取权限"
+                } else if (out.startsWith("执行失败")) {
+                    errText = out
+                }
+                out.split('\n').forEach { raw ->
+                    val t = raw.trim()
+                    if (t.isEmpty() || t == "./" || t == "../") return@forEach
+                    if (t.endsWith("/")) dirs.add(t.dropLast(1)) else files.add(t)
+                }
+            } else {
+                val f = File(path)
+                if (!f.exists()) errText = "目录不存在" else if (!f.isDirectory) errText = "该路径不是目录"
+                else f.listFiles()?.forEach { c -> if (c.isDirectory) dirs.add(c.name) else files.add(c.name) }
+            }
+            val limit = 800
+            val truncated = dirs.size + files.size > limit
+            val dirsOut = dirs.sortedBy { it.lowercase() }.take(limit)
+            val filesOut = files.sortedBy { it.lowercase() }.take(maxOf(0, limit - dirsOut.size))
+            val arrD = JSONArray(); dirsOut.forEach { arrD.put(it) }
+            val arrF = JSONArray(); filesOut.forEach { arrF.put(it) }
+            if (errText.isNotEmpty() && dirsOut.isEmpty() && filesOut.isEmpty()) {
+                o.put("ok", false).put("error", errText).put("path", path)
+            } else {
+                o.put("ok", true)
+                o.put("path", path)
+                o.put("parent", if (path == "/") "/" else path.substringBeforeLast('/', "/"))
+                o.put("dirs", arrD)
+                o.put("files", arrF)
+                o.put("truncated", truncated)
+            }
+        } catch (e: Exception) {
+            o.put("ok", false).put("error", e.message ?: "读取失败")
+        }
+        respondJson(writer, o.toString())
+    }
+
     private fun handleInstall(writer: BufferedWriter, bytes: ByteArray, query: Map<String, String>) {
         val o = JSONObject()
         try {
@@ -344,7 +400,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
     private fun handleUpload(writer: BufferedWriter, bytes: ByteArray, query: Map<String, String>) {
         val o = JSONObject()
         try {
-            val rawPath = query["path"] ?: ""
+            var rawPath = (query["path"] ?: "").trim()
             if (rawPath.isBlank()) {
                 o.put("ok", false).put("result", "目标目录不能为空")
                 respondJson(writer, o.toString()); return
@@ -353,18 +409,25 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 o.put("ok", false).put("result", "文件为空")
                 respondJson(writer, o.toString()); return
             }
-            val name = (query["name"] ?: "upload.bin").replace(Regex("[^A-Za-z0-9._-]"), "_")
+            while (rawPath.length > 1 && rawPath.endsWith("/")) rawPath = rawPath.dropLast(1)
+            // 保留中文与空格，只替换路径分隔符和控制字符
+            val name = (query["name"] ?: "upload.bin")
+                .replace('/', '_').replace('\\', '_')
+                .filter { it.code >= 32 }
+                .ifBlank { "upload.bin" }
             val dir = File(context.cacheDir, "incoming")
             if (!dir.exists()) dir.mkdirs()
-            val tmp = File(dir, "up_${System.currentTimeMillis()}_$name")
+            val tmp = File(dir, "up_${System.currentTimeMillis()}_${name.replace(" ", "_")}")
             tmp.writeBytes(bytes)
-            // 目标目录按原样使用；root 下 mkdir -p 并复制，普通权限复制到可写公共目录
-            val safeDir = rawPath.replace("'", "'\\''")
+            val destPath = "$rawPath/$name"
             val result = if (RootHelper.isRootAvailable()) {
-                val out = RootHelper.runRoot("mkdir -p '$safeDir' && cp '${tmp.absolutePath}' '$safeDir/$name' && chmod 0644 '$safeDir/$name'")
-                if (out.contains("No such") || out.contains("Permission denied")) {
-                    "上传失败：$out"
-                } else "已上传到 $rawPath/$name"
+                val out = RootHelper.runRoot(
+                    "mkdir -p ${shQuote(rawPath)} && cp ${shQuote(tmp.absolutePath)} ${shQuote(destPath)} " +
+                        "&& chmod 0644 ${shQuote(destPath)}"
+                )
+                val failed = out.contains("No such", true) || out.contains("Permission denied", true) ||
+                    out.contains("Not a directory", true) || out.startsWith("执行失败")
+                if (failed) "上传失败：$out" else "已上传到 $destPath"
             } else {
                 val dest = File(Environment.getExternalStorageDirectory(), "Download/$name")
                 try {
@@ -374,8 +437,10 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                     "上传失败：${e.message}"
                 }
             }
+            try { tmp.delete() } catch (_: Exception) {}
             o.put("ok", result.contains("已上传") || result.contains("已保存"))
             o.put("result", result)
+            o.put("path", destPath)
         } catch (e: Exception) {
             o.put("ok", false).put("result", "上传异常：${e.message}")
         }

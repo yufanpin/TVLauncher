@@ -10,13 +10,24 @@ import android.content.pm.ApplicationInfo
  */
 object RootHelper {
 
-    fun isRootAvailable(): Boolean = try {
-        val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "id -u"))
-        val out = p.inputStream.bufferedReader().use { it.readLine() }?.trim()
-        p.waitFor()
-        out == "0"
-    } catch (e: Exception) {
-        false
+    @Volatile private var rootCache = false
+    @Volatile private var rootCheckedAt = 0L
+
+    /** 30 秒内复用结果，避免目录浏览等高频调用反复起 su 进程 */
+    fun isRootAvailable(): Boolean {
+        val now = System.currentTimeMillis()
+        if (rootCheckedAt != 0L && now - rootCheckedAt < 30_000L) return rootCache
+        val r = try {
+            val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "id -u"))
+            val out = p.inputStream.bufferedReader().use { it.readLine() }?.trim()
+            p.waitFor()
+            out == "0"
+        } catch (e: Exception) {
+            false
+        }
+        rootCache = r
+        rootCheckedAt = now
+        return r
     }
 
     fun runRoot(command: String): String = try {

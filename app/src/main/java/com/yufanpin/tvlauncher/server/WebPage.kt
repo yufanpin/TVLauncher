@@ -60,6 +60,24 @@ button.danger{background:var(--bad);color:#fff}
 .meter .fill.bad{background:var(--bad)}
 .file-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .file-row input[type=file]{font-size:12px;color:var(--sub)}
+.pathbar{display:flex;gap:8px;margin-bottom:10px;align-items:center}
+.pathInput{flex:1;font:12px/1.5 "SFMono-Regular",Consolas,monospace;padding:8px 10px}
+.quick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.qk{font-size:12px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;color:var(--sub);cursor:pointer;user-select:none}
+.qk:hover{border-color:var(--acc);color:var(--acc)}
+.dirlist{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#0d0f13}
+.dir-item{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid #191c22;cursor:pointer;font-size:13px}
+.dir-item:last-child{border:none}
+.dir-item:hover{background:#1a1e26}
+.dir-item .ic{width:16px;text-align:center}
+.dir-item .nm2{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dir-item.file{cursor:default;color:var(--sub)}
+.dir-item.file:hover{background:transparent}
+.upbar{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.upinfo{font-size:12px;color:var(--sub)}
+.upinfo b{color:var(--acc);font-family:"SFMono-Regular",Consolas,monospace;font-weight:600}
+.dropzone{margin-top:10px;border:1px dashed var(--line);border-radius:10px;padding:16px;text-align:center;color:var(--sub);font-size:12px;transition:.15s}
+.dropzone.hot{border-color:var(--acc);color:var(--acc);background:#221d14}
 </style>
 </head>
 <body>
@@ -153,13 +171,27 @@ button.danger{background:var(--bad);color:#fff}
     <div class="note">设备已 root 时静默安装，无需在电视上确认；安装后如未出现在应用管理，点一次刷新。</div>
   </div>
   <div class="card">
-    <h2>上传文件到指定目录</h2>
-    <div class="file-row">
-      <input type="file" id="upFile">
-      <input id="upPath" placeholder="目标目录，如 /sdcard/Download 或 /data/local/tmp">
+    <h2>文件浏览与上传 <button class="ghost sm" onclick="refreshDir()">刷新</button></h2>
+    <div class="pathbar">
+      <button class="ghost sm" onclick="goUp()">↑ 上级</button>
+      <input id="curPath" class="pathInput" placeholder="/sdcard" onkeydown="if(event.key==='Enter')gotoPath()">
+      <button class="sm" onclick="gotoPath()">前往</button>
     </div>
-    <div class="row"><button onclick="uploadFile()">上传</button></div>
-    <div class="note">需 root 才能写入系统目录；未 root 时统一保存到公共下载目录。文件名中的特殊字符会被替换。</div>
+    <div class="quick">
+      <span class="qk" onclick="jumpTo('/sdcard')">内部存储</span>
+      <span class="qk" onclick="jumpTo('/sdcard/Download')">Download</span>
+      <span class="qk" onclick="jumpTo('/data/local/tmp')">tmp</span>
+      <span class="qk" onclick="jumpTo('/data/app')">应用目录</span>
+      <span class="qk" onclick="jumpTo('/')">根目录</span>
+    </div>
+    <div id="dirList" class="dirlist"><div class="note">加载中…</div></div>
+    <div class="upbar">
+      <div class="upinfo">上传到：<b id="upTarget">/sdcard</b></div>
+      <input type="file" id="pickFiles" multiple style="display:none" onchange="uploadPicked()">
+      <button onclick="document.getElementById('pickFiles').click()">选择文件上传</button>
+    </div>
+    <div class="dropzone" id="dropZone">把文件拖到这里，或在本页按 Ctrl+V 粘贴，即可上传到当前目录</div>
+    <div class="note">目录列表取自电视本机文件系统，点目录进入下一级；已 root 时可浏览 /data、/system 等系统目录。</div>
   </div>
 </div>
 
@@ -183,7 +215,7 @@ function check(){
       if(r.ok){
         document.getElementById('pairBox').style.display='none';
         connTxt.textContent='已连接 · 已授权';
-        loadApps();loadCity();connectLogs();loadPerms();loadStorage();
+        loadApps();loadCity();connectLogs();loadPerms();loadStorage();loadFilePanel();
         return true;
       }
       document.getElementById('pairBox').style.display='block';
@@ -196,6 +228,7 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
   t.classList.add('active');
   document.getElementById('p-'+t.dataset.t).classList.add('active');
+  if(t.dataset.t==='system')loadFilePanel();
 });
 function doPair(){
   const code=document.getElementById('pairInput').value.trim();
@@ -207,7 +240,7 @@ function doPair(){
        toast('配对成功');
        document.getElementById('pairBox').style.display='none';
        connTxt.textContent='已连接 · 已授权';
-       loadApps();loadCity();connectLogs();loadPerms();loadStorage();
+       loadApps();loadCity();connectLogs();loadPerms();loadStorage();loadFilePanel();
      }else toast(d.error||'配对失败');
    }).catch(()=>toast('配对请求失败'));
 }
@@ -310,21 +343,82 @@ function installApk(){
   fr.onerror=()=>toast('读取文件失败');
   fr.readAsArrayBuffer(f);
 }
-function uploadFile(){
-  const p=document.getElementById('upPath').value.trim();
-  if(!p){toast('请填写目标目录');return}
-  const f=document.getElementById('upFile').files[0];
-  if(!f){toast('请先选择文件');return}
-  toast('上传中…');
-  const fr=new FileReader();
-  fr.onload=()=>{
-    fetch('/api/upload?name='+encodeURIComponent(f.name)+'&path='+encodeURIComponent(p),
-      {method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/octet-stream'},body:fr.result})
-     .then(r=>r.json()).then(d=>toast(d.result||'完成'))
-     .catch(()=>toast('上传失败，请检查网络'));
-  };
-  fr.onerror=()=>toast('读取文件失败');
-  fr.readAsArrayBuffer(f);
+function trimSlash(p){while(p.length>1&&p.charAt(p.length-1)==='/')p=p.slice(0,p.length-1);return p}
+function pjoin(a,b){const base=trimSlash(a);return base==='/'?('/'+b):(base+'/'+b)}
+function pparent(p){const cur=trimSlash(p);if(cur==='/')return '/';const i=cur.lastIndexOf('/');return i<=0?'/':cur.slice(0,i)}
+let CUR_DIR='/sdcard';
+let DIR_INITED=false;
+function loadFilePanel(){if(DIR_INITED)return;DIR_INITED=true;loadDir(CUR_DIR)}
+function refreshDir(){loadDir(CUR_DIR)}
+function goUp(){loadDir(pparent(CUR_DIR))}
+function gotoPath(){const v=document.getElementById('curPath').value.trim();if(!v)return;loadDir(v)}
+function jumpTo(p){loadDir(p)}
+function loadDir(p){
+  const el=document.getElementById('dirList');
+  el.innerHTML='<div class="note">读取中…</div>';
+  api('/api/files?path='+encodeURIComponent(p)).then(r=>r.json()).then(d=>{
+    if(!d.ok){el.innerHTML='<div class="note">无法读取：'+esc(d.error||'未知错误')+'</div>';return}
+    CUR_DIR=d.path;
+    document.getElementById('curPath').value=d.path;
+    document.getElementById('upTarget').textContent=d.path;
+    el.innerHTML='';
+    const mk=(name,isDir)=>{
+      const row=document.createElement('div');row.className='dir-item'+(isDir?'':' file');
+      const ic=document.createElement('span');ic.className='ic';ic.textContent=isDir?'📁':'📄';
+      const nm=document.createElement('span');nm.className='nm2';nm.textContent=name;
+      const tag=document.createElement('span');tag.className='tag';tag.textContent=isDir?'进入':'文件';
+      row.appendChild(ic);row.appendChild(nm);row.appendChild(tag);
+      if(isDir)row.onclick=()=>loadDir(pjoin(CUR_DIR,name));
+      return row;
+    };
+    d.dirs.forEach(n=>el.appendChild(mk(n,true)));
+    d.files.forEach(n=>el.appendChild(mk(n,false)));
+    if(!d.dirs.length&&!d.files.length)el.innerHTML='<div class="note">当前目录为空</div>';
+    if(d.truncated){const t=document.createElement('div');t.className='note';t.textContent='条目过多，仅显示前 800 项';el.appendChild(t)}
+  }).catch(()=>{el.innerHTML='<div class="note">读取失败，请检查连接</div>'});
+}
+function uploadOne(file,dir){
+  return new Promise(resolve=>{
+    const fr=new FileReader();
+    fr.onload=()=>{
+      fetch('/api/upload?name='+encodeURIComponent(file.name)+'&path='+encodeURIComponent(dir),
+        {method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/octet-stream'},body:fr.result})
+       .then(r=>r.json()).then(d=>resolve(d)).catch(()=>resolve({ok:false,result:'网络错误'}));
+    };
+    fr.onerror=()=>resolve({ok:false,result:'读取文件失败'});
+    fr.readAsArrayBuffer(file);
+  });
+}
+async function uploadFiles(list){
+  const files=Array.prototype.slice.call(list||[]);
+  if(!files.length){toast('没有检测到文件');return}
+  const dir=CUR_DIR;
+  let ok=0,fail=0,lastErr='';
+  for(let i=0;i<files.length;i++){
+    toast('上传中 '+(i+1)+'/'+files.length+'：'+files[i].name);
+    const d=await uploadOne(files[i],dir);
+    if(d&&d.ok)ok++;else{fail++;lastErr=(d&&d.result)||'上传失败'}
+  }
+  toast('上传完成：成功 '+ok+' 个'+(fail?('，失败 '+fail+' 个 · '+lastErr):'')+' → '+dir);
+  loadDir(dir);
+}
+function uploadPicked(){const inp=document.getElementById('pickFiles');uploadFiles(inp.files);inp.value=''}
+function isTextTarget(el){return el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA')}
+document.addEventListener('paste',e=>{
+  const files=e.clipboardData&&e.clipboardData.files;
+  if(!files||!files.length)return;
+  const sysActive=document.getElementById('p-system').classList.contains('active');
+  if(!sysActive||isTextTarget(e.target))return;
+  e.preventDefault();
+  uploadFiles(files);
+});
+const dz=document.getElementById('dropZone');
+if(dz){
+  ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();dz.classList.add('hot')}));
+  ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();dz.classList.remove('hot')}));
+  dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files;if(f&&f.length)uploadFiles(f)});
+  window.addEventListener('dragover',e=>e.preventDefault());
+  window.addEventListener('drop',e=>e.preventDefault());
 }
 const logSources={};
 function connectLogs(){
