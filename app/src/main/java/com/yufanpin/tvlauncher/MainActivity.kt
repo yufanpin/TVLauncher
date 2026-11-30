@@ -274,6 +274,12 @@ class MainActivity : AppCompatActivity() {
                 setStroke(dp(1), Color.argb(46, 255, 255, 255))
             }
             setPadding(dp(36), dp(24), dp(36), dp(24))
+            elevation = dp(10).toFloat()
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) {
+                    o.setRoundRect(0, 0, v.width, v.height, dp(26).toFloat())
+                }
+            }
             isFocusable = false
             isFocusableInTouchMode = false
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -506,9 +512,13 @@ class MainActivity : AppCompatActivity() {
             appItems.add(item)
             appViews[app.packageName] = item
         }
+        appsContainer.post { centerAppsRow() }
         val target = appItems.getOrNull(shown.indexOfFirst { it.packageName == lastFocused })
             ?: appItems.firstOrNull() ?: return
-        target.post { if (!target.hasFocus()) target.requestFocus() }
+        target.post {
+            if (!target.hasFocus()) target.requestFocus()
+            centerAppsRow()
+        }
     }
 
     /** 统一的焦点视觉：白环 + 深色内衬 + 轻微放大上浮 */
@@ -686,6 +696,15 @@ class MainActivity : AppCompatActivity() {
             if (first == null) first = cell
             row?.addView(cell)
         }
+        // 最后一行不满 6 个时补占位，避免图标被拉宽
+        val remainder = apps.size % cols
+        if (remainder != 0) {
+            repeat(cols - remainder) {
+                row?.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                })
+            }
+        }
         val scroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             clipToPadding = false
@@ -766,6 +785,14 @@ class MainActivity : AppCompatActivity() {
         } else {
             Toast.makeText(this, "该应用不可直接打开", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** 应用不满一屏时整体居中，左右留白一致 */
+    private fun centerAppsRow() {
+        if (!::appsScroll.isInitialized || !::appsContainer.isInitialized) return
+        val contentW = appsContainer.width
+        val viewW = appsScroll.width
+        appsContainer.translationX = if (contentW in 1 until viewW) (viewW - contentW) / 2f else 0f
     }
 
     /** 让获得焦点的图标滚动到可视区域中间 */
