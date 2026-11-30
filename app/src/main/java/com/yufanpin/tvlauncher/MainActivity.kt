@@ -530,10 +530,10 @@ class MainActivity : AppCompatActivity() {
             v.animate().scaleX(scale).scaleY(scale)
                 .translationY(if (hasFocus) -dp(4).toFloat() else 0f)
                 .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
-            ring.setColor(if (hasFocus) Color.argb(235, 12, 13, 17) else Color.argb(70, 12, 13, 17))
+            ring.setColor(if (hasFocus) Color.argb(210, 10, 12, 16) else Color.TRANSPARENT)
             ring.setStroke(
-                if (hasFocus) dp(4) else dp(1),
-                if (hasFocus) Color.WHITE else Color.argb(30, 255, 255, 255)
+                if (hasFocus) dp(4) else 0,
+                if (hasFocus) Color.WHITE else Color.TRANSPARENT
             )
             plate.invalidate()
             plate.elevation = if (hasFocus) dp(18).toFloat() else 0f
@@ -565,7 +565,7 @@ class MainActivity : AppCompatActivity() {
         val ring = GradientDrawable().apply {
             cornerRadius = dp(44).toFloat()
             setColor(Color.TRANSPARENT)
-            setStroke(dp(1), Color.argb(30, 255, 255, 255))
+            setStroke(0, Color.TRANSPARENT)
         }
         val plate = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp), dp(iconSizeDp))
@@ -625,7 +625,30 @@ class MainActivity : AppCompatActivity() {
         return item
     }
 
-    /** 全部应用面板：深色磨砂卡片 + 网格，遥控器选择，返回键关闭 */
+    /** 毛玻璃底：壁纸缩放到 1/24 再放大实现模糊，叠加半透明遮罩与细描边 */
+    private fun glassBackground(): android.graphics.drawable.LayerDrawable {
+        val layers = ArrayList<android.graphics.drawable.Drawable>()
+        try {
+            val src = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.wallpaper)
+            if (src != null) {
+                val sw = maxOf(1, src.width / 24)
+                val sh = maxOf(1, src.height / 24)
+                val small = android.graphics.Bitmap.createScaledBitmap(src, sw, sh, true)
+                val big = android.graphics.Bitmap.createScaledBitmap(small, src.width, src.height, true)
+                layers.add(android.graphics.drawable.BitmapDrawable(resources, big))
+            }
+        } catch (_: Exception) {
+        }
+        layers.add(GradientDrawable().apply { setColor(Color.argb(196, 12, 15, 21)) })
+        layers.add(GradientDrawable().apply {
+            setColor(Color.TRANSPARENT)
+            cornerRadius = dp(30).toFloat()
+            setStroke(dp(1), Color.argb(76, 255, 255, 255))
+        })
+        return android.graphics.drawable.LayerDrawable(layers.toTypedArray())
+    }
+
+    /** 全部应用面板：毛玻璃卡片 + 网格，遥控器选择，返回键关闭 */
     private fun showAllAppsDialog() {
         if (appsDialog?.isShowing == true) return
         val hidden = ConfigStore.hiddenApps
@@ -648,13 +671,8 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(56)
                 bottomMargin = dp(56)
             }
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.argb(214, 34, 39, 50), Color.argb(198, 24, 28, 37))
-            ).apply {
-                cornerRadius = dp(30).toFloat()
-                setStroke(dp(1), Color.argb(60, 255, 255, 255))
-            }
+            background = glassBackground()
+            clipToOutline = true
             setPadding(dp(42), dp(32), dp(42), dp(30))
             elevation = dp(14).toFloat()
             outlineProvider = object : ViewOutlineProvider() {
