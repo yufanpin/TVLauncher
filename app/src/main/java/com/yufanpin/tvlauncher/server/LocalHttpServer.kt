@@ -411,7 +411,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                     RootHelper.runRoot("rm -rf ${shQuote(target)}")
                     // 以文件系统真实状态复核，不依赖命令回显
                     val after = RootHelper.runRoot("test -e ${shQuote(target)} && echo STILL || echo GONE")
-                    if (after.contains("GONE")) "已删除 $target" else "删除失败：$target 仍然存在（可能被系统占用或无权限）"
+                    if (after.contains("GONE")) "已删除 $target" else "删除失败：$target 仍然存在（该目录可能是只读或共享挂载，可尝试在电脑端删除）"
                 }
             } else {
                 val f = File(target)
