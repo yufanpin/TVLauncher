@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appsScroll: android.widget.HorizontalScrollView
     private lateinit var settingsBtn: TextView
     private val appItems = mutableListOf<View>()
+    private val appViews = mutableMapOf<String, View>()
     private var iconSizeDp = 168
     private var labelSizeSp = 21f
     private lateinit var weatherTemp: TextView
@@ -203,7 +204,8 @@ class MainActivity : AppCompatActivity() {
             }
             setOnKeyListener { _, keyCode, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
-                    appItems.firstOrNull()?.requestFocus()
+                    val back = appViews[ConfigStore.lastFocusedPkg] ?: appItems.firstOrNull()
+                    back?.requestFocus()
                     true
                 } else false
             }
@@ -379,6 +381,7 @@ class MainActivity : AppCompatActivity() {
         val lastFocused = ConfigStore.lastFocusedPkg
         appsContainer.removeAllViews()
         appItems.clear()
+        appViews.clear()
         val hidden = ConfigStore.hiddenApps
         val apps = AppRepository.listApps(this).filter { it.packageName !in hidden }
         if (apps.isEmpty()) {
@@ -393,6 +396,7 @@ class MainActivity : AppCompatActivity() {
             val item = buildAppItem(app)
             appsContainer.addView(item)
             appItems.add(item)
+            appViews[app.packageName] = item
         }
         // 重新加载后把焦点还给上次停留的应用，避免每次回桌面都跳回第一个
         val target = appItems.getOrNull(apps.indexOfFirst { it.packageName == lastFocused })
