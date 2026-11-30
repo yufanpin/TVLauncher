@@ -535,8 +535,8 @@ class MainActivity : AppCompatActivity() {
             setStroke(0, Color.TRANSPARENT)
         }
         val plate = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp), dp(iconSizeDp))
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp + 12), dp(iconSizeDp + 12))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             background = ring
             clipToOutline = false
             clipChildren = false
