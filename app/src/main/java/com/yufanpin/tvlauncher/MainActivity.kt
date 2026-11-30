@@ -282,13 +282,42 @@ class MainActivity : AppCompatActivity() {
         appsScroll = HorizontalScrollViewCompat(this).apply {
             addView(appsContainer)
             isHorizontalScrollBarEnabled = false
-            clipChildren = false
-            clipToPadding = false
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            clipChildren = true
+            clipToPadding = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
-        content.addView(appsScroll)
+        // 应用行外层：左右两端做渐隐遮罩，避免滚动时半截图标露出硬边
+        val rowHeight = dp(iconSizeDp + 88)
+        val appsRow = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, rowHeight
+            )
+            clipChildren = true
+        }
+        appsRow.addView(appsScroll)
+        val fadeColor = Color.rgb(10, 11, 15)
+        val fadeW = dp(48)
+        appsRow.addView(View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(fadeW, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+                gravity = Gravity.START
+            }
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.argb(235, 10, 11, 15), Color.argb(0, 10, 11, 15))
+            )
+        })
+        appsRow.addView(View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(fadeW, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+                gravity = Gravity.END
+            }
+            background = GradientDrawable(
+                GradientDrawable.Orientation.RIGHT_LEFT,
+                intArrayOf(Color.argb(235, 10, 11, 15), Color.argb(0, 10, 11, 15))
+            )
+        })
+        content.addView(appsRow)
 
         // 底部提示行
         val infoRow = LinearLayout(this).apply {
