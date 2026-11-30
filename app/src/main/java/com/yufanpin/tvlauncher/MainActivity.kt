@@ -183,18 +183,6 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(wallpaper)
 
-        // 底部渐变遮罩
-        val shade = View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(560)
-            ).apply { gravity = Gravity.BOTTOM }
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.TRANSPARENT, Color.argb(220, 6, 7, 10))
-            )
-        }
-        root.addView(shade)
-
         // 内容层
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -268,12 +256,10 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(18) }
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.argb(118, 10, 13, 19), Color.argb(78, 10, 13, 19))
-            ).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.argb(96, 10, 13, 19))
                 cornerRadius = dp(26).toFloat()
-                setStroke(dp(1), Color.argb(64, 255, 255, 255))
+                setStroke(dp(1), Color.argb(58, 255, 255, 255))
             }
             clipToOutline = true
             setPadding(dp(36), dp(24), dp(36), dp(24))
@@ -600,6 +586,7 @@ class MainActivity : AppCompatActivity() {
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
             background = roundedBg(Color.TRANSPARENT, dp(10))
+            setShadowLayer(8f, 0f, 2f, Color.argb(150, 0, 0, 0))
         }
         name.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
