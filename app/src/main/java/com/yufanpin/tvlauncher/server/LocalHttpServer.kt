@@ -51,7 +51,6 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
     }
 
     private fun handle(socket: Socket) {
-        var keepOpen = false
         try {
             socket.soTimeout = 0
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), "UTF-8"))
@@ -100,7 +99,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/pair" && method == "POST" -> handlePair(writer, body)
                 // 其余 API 一律要求已配对且 token 匹配；未配对(adminToken 为空)时全部拒绝
                 path.startsWith("/api/") && !isAuthed(token) -> respondJson(writer, "{\"error\":\"未授权\"}", 401)
-                path == "/api/logs" && method == "GET" -> { keepOpen = true; handleLogs(writer, socket, query) }
+                path == "/api/logs" && method == "GET" -> handleLogs(writer, socket, query)
                 path == "/api/apps" -> handleApps(writer)
                 path == "/api/config" -> handleConfig(writer)
                 path == "/api/weather" -> handleWeather(writer)
@@ -114,8 +113,6 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             }
         } catch (e: Exception) {
             try { socket.close() } catch (_: Exception) {}
-        } finally {
-            if (!keepOpen) try { socket.close() } catch (_: Exception) {}
         }
     }
 
