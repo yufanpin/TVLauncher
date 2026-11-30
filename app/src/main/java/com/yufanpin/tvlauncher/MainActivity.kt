@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -12,8 +14,11 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -35,6 +40,9 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
 
     private lateinit var appsContainer: LinearLayout
+    private lateinit var appsScroll: android.widget.HorizontalScrollView
+    private lateinit var settingsBtn: TextView
+    private val appItems = mutableListOf<View>()
     private lateinit var weatherTemp: TextView
     private lateinit var weatherDesc: TextView
     private lateinit var weatherCity: TextView
@@ -162,16 +170,33 @@ class MainActivity : AppCompatActivity() {
             textSize = 26f
             setTextColor(Color.WHITE)
         }
-        val settingsBtn = TextView(this).apply {
-            text = "  设置  "
-            textSize = 20f
-            setTextColor(Color.rgb(60, 60, 70))
-            background = roundedBg(Color.WHITE, dp(24))
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+        settingsBtn = TextView(this).apply {
+            text = "设置"
+            textSize = 19f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            background = roundedBg(Color.argb(76, 255, 255, 255), dp(24))
+            setPadding(dp(26), dp(9), dp(26), dp(9))
+            isFocusable = true
+            isClickable = true
             setOnClickListener {
                 val i = Intent(Settings.ACTION_SETTINGS)
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 startActivity(i)
+            }
+            setOnFocusChangeListener { v, hasFocus ->
+                val bg = v.background as? GradientDrawable
+                bg?.setColor(if (hasFocus) Color.WHITE else Color.argb(76, 255, 255, 255))
+                bg?.setStroke(if (hasFocus) dp(3) else 0, if (hasFocus) Color.WHITE else Color.TRANSPARENT)
+                setTextColor(if (hasFocus) Color.rgb(18, 20, 26) else Color.WHITE)
+                v.animate().scaleX(if (hasFocus) 1.08f else 1f).scaleY(if (hasFocus) 1.08f else 1f)
+                    .setDuration(140).start()
+            }
+            setOnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    appItems.firstOrNull()?.requestFocus()
+                    true
+                } else false
             }
         }
         topBar.addView(brand)
@@ -245,13 +270,16 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
-        val scroll = HorizontalScrollViewCompat(this).apply {
+        appsScroll = HorizontalScrollViewCompat(this).apply {
             addView(appsContainer)
+            isHorizontalScrollBarEnabled = false
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
-        content.addView(scroll)
+        content.addView(appsScroll)
 
         // 底部提示行
         val infoRow = LinearLayout(this).apply {
@@ -310,7 +338,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadApps() {
+        val lastFocused = ConfigStore.lastFocusedPkg
         appsContainer.removeAllViews()
+        appItems.clear()
         val hidden = ConfigStore.hiddenApps
         val apps = AppRepository.listApps(this).filter { it.packageName !in hidden }
         if (apps.isEmpty()) {
@@ -321,15 +351,15 @@ class MainActivity : AppCompatActivity() {
             })
             return
         }
-        var focused = false
         for (app in apps) {
             val item = buildAppItem(app)
             appsContainer.addView(item)
-            if (!focused && AppRepository.isLaunchable(this, app.packageName)) {
-                item.post { item.requestFocus() }
-                focused = true
-            }
+            appItems.add(item)
         }
+        // 重新加载后把焦点还给上次停留的应用，避免每次回桌面都跳回第一个
+        val target = appItems.getOrNull(apps.indexOfFirst { it.packageName == lastFocused })
+            ?: appItems.firstOrNull() ?: return
+        target.post { if (!target.hasFocus()) target.requestFocus() }
     }
 
     private fun buildAppItem(app: AppInfo): View {
@@ -338,50 +368,95 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { rightMargin = dp(28) }
+            ).apply { rightMargin = dp(26) }
             isFocusable = true
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            isClickable = true
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        // 图标容器：真实 App 图标 + 焦点白色描边
-        val iconFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(150), dp(150))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(40).toFloat()
-                setStroke(0, Color.TRANSPARENT)
+
+        // 焦点环：画在图标四周的内边距区域，不会被图标盖住
+        val ring = GradientDrawable().apply {
+            cornerRadius = dp(50).toFloat()
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(2), Color.argb(58, 255, 255, 255))
+        }
+        val plate = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(172), dp(172))
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            background = ring
+            clipToOutline = false
+            clipChildren = false
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) {
+                    o.setRoundRect(0, 0, v.width, v.height, dp(50).toFloat())
+                }
             }
         }
+
+        // 图标：统一圆角裁切，方形图标也有一致外观
         val icon = ImageView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
             scaleType = ImageView.ScaleType.FIT_CENTER
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) {
+                    o.setRoundRect(0, 0, v.width, v.height, dp(36).toFloat())
+                }
+            }
             val d = try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
             if (d != null) setImageDrawable(d)
-            else {
-                setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(40)))
-            }
+            else setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(36)))
         }
-        iconFrame.addView(icon)
+        plate.addView(icon)
+
         val name = TextView(this).apply {
             text = app.label
-            textSize = 22f
-            setTextColor(Color.rgb(225, 228, 235))
-            setPadding(0, dp(12), 0, 0)
+            textSize = 21f
+            setTextColor(Color.argb(235, 235, 238, 245))
+            setPadding(dp(14), dp(10), dp(14), dp(6))
             gravity = Gravity.CENTER
-            maxWidth = dp(200)
+            maxWidth = dp(196)
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
+            background = roundedBg(Color.argb(72, 8, 10, 14), dp(12))
         }
-        item.addView(iconFrame)
+        name.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(14) }
+        item.addView(plate)
         item.addView(name)
+
         item.setOnFocusChangeListener { v, hasFocus ->
-            val scale = if (hasFocus) 1.14f else 1.0f
-            v.animate().scaleX(scale).scaleY(scale).setDuration(140).start()
-            (iconFrame.background as? GradientDrawable)?.setStroke(
-                if (hasFocus) dp(5) else 0,
-                if (hasFocus) Color.WHITE else Color.TRANSPARENT
+            val scale = if (hasFocus) 1.1f else 1f
+            v.animate().scaleX(scale).scaleY(scale)
+                .translationY(if (hasFocus) -dp(8).toFloat() else 0f)
+                .setDuration(160).setInterpolator(DecelerateInterpolator()).start()
+            ring.setColor(if (hasFocus) Color.argb(30, 255, 255, 255) else Color.TRANSPARENT)
+            ring.setStroke(
+                if (hasFocus) dp(4) else dp(2),
+                if (hasFocus) Color.WHITE else Color.argb(58, 255, 255, 255)
             )
-            name.setTextColor(if (hasFocus) Color.WHITE else Color.rgb(225, 228, 235))
+            plate.invalidate()
+            plate.elevation = if (hasFocus) dp(16).toFloat() else 0f
+            name.setTextColor(if (hasFocus) Color.WHITE else Color.argb(235, 235, 238, 245))
+            name.setTypeface(null, if (hasFocus) Typeface.BOLD else Typeface.NORMAL)
+            (name.background as? GradientDrawable)?.setColor(
+                if (hasFocus) Color.argb(150, 18, 20, 26) else Color.argb(72, 8, 10, 14)
+            )
+            if (hasFocus) {
+                ConfigStore.lastFocusedPkg = app.packageName
+                scrollItemIntoView(v)
+            }
+        }
+        // 遥控器向上离开应用行 → 去顶部设置按钮；其余交给系统默认焦点搜索
+        item.setOnKeyListener { _, keyCode, event ->
+            if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                if (::settingsBtn.isInitialized) { settingsBtn.requestFocus(); true } else false
+            } else false
         }
         item.setOnClickListener {
             val launch = packageManager.getLaunchIntentForPackage(app.packageName)
@@ -393,6 +468,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return item
+    }
+
+    /** 让获得焦点的图标滚动到可视区域中间，横向列表再长也能看见当前选中项 */
+    private fun scrollItemIntoView(v: View) {
+        if (!::appsScroll.isInitialized) return
+        val target = v.left + v.width / 2 - appsScroll.width / 2
+        appsScroll.smoothScrollTo(target.coerceAtLeast(0), 0)
     }
 
     private fun generatePairCodeIfNeeded() {

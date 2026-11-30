@@ -61,6 +61,11 @@ object ConfigStore {
         get() { ensure(); return prefs.getString("wallpaper_mode", "default") ?: "default" }
         set(value) { ensure(); prefs.edit().putString("wallpaper_mode", value).apply() }
 
+    /** 上次在桌面获得焦点的应用包名，用于刷新后恢复遥控器选中位置 */
+    var lastFocusedPkg: String
+        get() { ensure(); return prefs.getString("last_focused_pkg", "") ?: "" }
+        set(value) { ensure(); prefs.edit().putString("last_focused_pkg", value).apply() }
+
     var autoSetHome: Boolean
         get() { ensure(); return prefs.getBoolean("auto_set_home", true) }
         set(value) { ensure(); prefs.edit().putBoolean("auto_set_home", value).apply() }
