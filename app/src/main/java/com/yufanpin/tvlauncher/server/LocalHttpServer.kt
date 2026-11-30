@@ -1,15 +1,18 @@
 package com.yufanpin.tvlauncher.server
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
+import android.os.StatFs
+import com.yufanpin.tvlauncher.data.AppInfo
 import com.yufanpin.tvlauncher.data.AppRepository
 import com.yufanpin.tvlauncher.data.ConfigStore
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
 import java.io.BufferedWriter
-import java.io.InputStreamReader
+import java.io.File
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -100,6 +103,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             headers.forEach { (k, v) -> if (k == "x-token") token = v }
             contentLength = headers["content-length"]?.toIntOrNull() ?: 0
             var body = ""
+            var bodyBytes = ByteArray(0)
             if (contentLength > 0) {
                 val bytes = ByteArray(contentLength)
                 var total = 0
@@ -108,7 +112,8 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                     if (n <= 0) break
                     total += n
                 }
-                body = String(bytes, 0, total, Charsets.UTF_8)
+                bodyBytes = bytes.copyOf(total)
+                body = String(bodyBytes, Charsets.UTF_8)
             }
 
             when {
@@ -126,6 +131,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/city" && method == "POST" -> handleCity(writer, body)
                 path == "/api/city/search" -> handleCitySearch(writer, query)
                 path == "/api/permissions" -> handlePermissions(writer)
+                path == "/api/storage" -> handleStorage(writer)
+                path == "/api/install" && method == "POST" -> handleInstall(writer, bodyBytes, query)
+                path == "/api/upload" && method == "POST" -> handleUpload(writer, bodyBytes, query)
                 path == "/api/command" && method == "POST" -> handleCommand(writer, body)
                 else -> respondJson(writer, "{\"error\":\"not found\"}", 404)
             }
@@ -156,13 +164,34 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
 
     private fun handleApps(writer: BufferedWriter) {
         val hidden = ConfigStore.hiddenApps
+        val order = ConfigStore.appOrder
+        // 分组：0=桌面可见(可启动且未隐藏，按自定义顺序) 1=已隐藏(可启动) 2=无入口(系统服务/库)
+        fun group(a: AppInfo, launchable: Boolean): Int = when {
+            launchable && !hidden.contains(a.packageName) -> 0
+            launchable -> 1
+            else -> 2
+        }
+        val decorated = AppRepository.listAllApps(context).map { app ->
+            val launchable = AppRepository.isLaunchable(context, app.packageName)
+            Triple(app, launchable, group(app, launchable))
+        }
+        val sorted = decorated.sortedWith(
+            compareBy<Triple<AppInfo, Boolean, Int>> { it.third }
+                .thenBy {
+                    if (it.third == 0) {
+                        val i = order.indexOf(it.first.packageName)
+                        if (i >= 0) i else Int.MAX_VALUE
+                    } else Int.MAX_VALUE
+                }
+                .thenBy { it.first.label }
+        )
         val arr = JSONArray()
-        AppRepository.listAllApps(context).forEach { app ->
+        sorted.forEach { (app, launchable, _) ->
             val o = JSONObject()
             o.put("pkg", app.packageName)
             o.put("label", app.label)
             o.put("system", app.isSystem)
-            o.put("launchable", AppRepository.isLaunchable(context, app.packageName))
+            o.put("launchable", launchable)
             o.put("hidden", hidden.contains(app.packageName))
             arr.put(o)
         }
@@ -251,6 +280,105 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         o.put("systemApp", RootHelper.isSystemApp(context))
         o.put("defaultHome", RootHelper.isDefaultHome(context))
         o.put("package", context.packageName)
+        respondJson(writer, o.toString())
+    }
+
+    private fun handleStorage(writer: BufferedWriter) {
+        val o = JSONObject()
+        try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            o.put("memTotal", mi.totalMem)
+            o.put("memAvail", mi.availMem)
+            o.put("memLow", mi.lowMemory)
+            // 内部存储：优先取共享存储，失败回退到数据分区
+            val stat = try {
+                StatFs(Environment.getExternalStorageDirectory().path)
+            } catch (_: Exception) {
+                StatFs(Environment.getDataDirectory().path)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                o.put("diskTotal", stat.totalBytes)
+                o.put("diskAvail", stat.availableBytes)
+            } else {
+                @Suppress("DEPRECATION")
+                o.put("diskTotal", stat.totalBytes.toLong() * stat.blockSize.toLong())
+                @Suppress("DEPRECATION")
+                o.put("diskAvail", stat.availableBlocks.toLong() * stat.blockSize.toLong())
+            }
+            o.put("ok", true)
+        } catch (e: Exception) {
+            o.put("ok", false)
+            o.put("error", e.message ?: "读取失败")
+        }
+        respondJson(writer, o.toString())
+    }
+
+    private fun handleInstall(writer: BufferedWriter, bytes: ByteArray, query: Map<String, String>) {
+        val o = JSONObject()
+        try {
+            if (bytes.isEmpty()) {
+                o.put("ok", false).put("result", "APK 文件为空")
+                respondJson(writer, o.toString()); return
+            }
+            val dir = File(context.cacheDir, "incoming")
+            if (!dir.exists()) dir.mkdirs()
+            val name = (query["name"] ?: "upload.apk").replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val apk = File(dir, name)
+            apk.writeBytes(bytes)
+            val result = if (RootHelper.isRootAvailable()) {
+                val out = RootHelper.runRoot("pm install -r -g ${apk.absolutePath}")
+                if (out.contains("Success", true)) "安装成功：$name" else "安装失败：$out"
+            } else {
+                "设备未 root，无法静默安装；请先在「系统权限」获取 root"
+            }
+            o.put("ok", result.contains("成功"))
+            o.put("result", result)
+        } catch (e: Exception) {
+            o.put("ok", false).put("result", "安装异常：${e.message}")
+        }
+        respondJson(writer, o.toString())
+    }
+
+    private fun handleUpload(writer: BufferedWriter, bytes: ByteArray, query: Map<String, String>) {
+        val o = JSONObject()
+        try {
+            val rawPath = query["path"] ?: ""
+            if (rawPath.isBlank()) {
+                o.put("ok", false).put("result", "目标目录不能为空")
+                respondJson(writer, o.toString()); return
+            }
+            if (bytes.isEmpty()) {
+                o.put("ok", false).put("result", "文件为空")
+                respondJson(writer, o.toString()); return
+            }
+            val name = (query["name"] ?: "upload.bin").replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val dir = File(context.cacheDir, "incoming")
+            if (!dir.exists()) dir.mkdirs()
+            val tmp = File(dir, "up_${System.currentTimeMillis()}_$name")
+            tmp.writeBytes(bytes)
+            // 目标目录按原样使用；root 下 mkdir -p 并复制，普通权限复制到可写公共目录
+            val safeDir = rawPath.replace("'", "'\\''")
+            val result = if (RootHelper.isRootAvailable()) {
+                val out = RootHelper.runRoot("mkdir -p '$safeDir' && cp '${tmp.absolutePath}' '$safeDir/$name' && chmod 0644 '$safeDir/$name'")
+                if (out.contains("No such") || out.contains("Permission denied")) {
+                    "上传失败：$out"
+                } else "已上传到 $rawPath/$name"
+            } else {
+                val dest = File(Environment.getExternalStorageDirectory(), "Download/$name")
+                try {
+                    tmp.copyTo(dest, overwrite = true)
+                    "设备未 root，已保存到公共下载目录：${dest.absolutePath}（目标目录需 root 才能写入）"
+                } catch (e: Exception) {
+                    "上传失败：${e.message}"
+                }
+            }
+            o.put("ok", result.contains("已上传") || result.contains("已保存"))
+            o.put("result", result)
+        } catch (e: Exception) {
+            o.put("ok", false).put("result", "上传异常：${e.message}")
+        }
         respondJson(writer, o.toString())
     }
 

@@ -84,6 +84,18 @@ class MainActivity : AppCompatActivity() {
         loadApps()
     }
 
+    /**
+     * 桌面是 HOME，按返回键绝不退出自己——否则会暴露下方应用栈或落到系统的
+     * 「最近任务 / 清理后台」界面。这里把返回键改为“回到桌面首页”：清焦点并重新定位。
+     */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // 不调用 super，桌面 task 始终保留在前台
+        appsContainer.removeAllViews()
+        loadApps()
+        Toast.makeText(this, "已在桌面首页", Toast.LENGTH_SHORT).show()
+    }
+
     private fun requestPermissionsIfNeeded() {
         val perms = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

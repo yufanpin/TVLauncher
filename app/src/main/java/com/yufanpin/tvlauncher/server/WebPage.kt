@@ -51,6 +51,15 @@ button.danger{background:var(--bad);color:#fff}
 .searchbox{display:flex;gap:8px;margin-bottom:12px}
 .searchbox input{flex:1;font-size:15px;padding:11px 13px}
 .badge{font-size:10px;padding:2px 6px;border-radius:4px;background:#3a3320;color:var(--acc);margin-left:6px}
+.app-search{width:100%;margin-bottom:12px;font-size:14px;padding:10px 12px}
+.meter{margin:10px 0}
+.meter .lbl{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);margin-bottom:5px}
+.meter .track{height:8px;background:#0d0f13;border-radius:5px;overflow:hidden}
+.meter .fill{height:100%;background:var(--ok);border-radius:5px;transition:width .3s}
+.meter .fill.warn{background:var(--acc)}
+.meter .fill.bad{background:var(--bad)}
+.file-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.file-row input[type=file]{font-size:12px;color:var(--sub)}
 </style>
 </head>
 <body>
@@ -66,13 +75,15 @@ button.danger{background:var(--bad);color:#fff}
   <div class="tab" data-t="logs">实时日志</div>
   <div class="tab" data-t="cmd">远程指令</div>
   <div class="tab" data-t="perms">系统权限</div>
+  <div class="tab" data-t="system">存储与文件</div>
 </div>
 
 <div class="panel active" id="p-apps">
   <div class="card">
-    <h2>桌面应用（拖动顺序 / 隐藏）</h2>
+    <h2>应用管理（搜索 / 排序 / 隐藏 / 卸载）</h2>
+    <input id="appSearch" class="app-search" placeholder="搜索应用名称或包名…" oninput="renderApps()">
     <div id="appList">加载中…</div>
-    <div class="note">点“隐藏”后图标从桌面消失，但应用仍保留在系统中；“上移/下移”调整桌面排列顺序。</div>
+    <div class="note">桌面可见应用排在最前并支持上移/下移排序；点“隐藏”后从桌面消失并自动排到后面；无启动入口的系统服务排在最后。</div>
   </div>
 </div>
 
@@ -128,6 +139,30 @@ button.danger{background:var(--bad);color:#fff}
   </div>
 </div>
 
+<div class="panel" id="p-system">
+  <div class="card">
+    <h2>资源占用 <button class="ghost sm" onclick="loadStorage()">刷新</button></h2>
+    <div id="storageBox">加载中…</div>
+  </div>
+  <div class="card">
+    <h2>安装应用（上传 APK）</h2>
+    <div class="file-row">
+      <input type="file" id="apkFile" accept=".apk">
+      <button onclick="installApk()">上传并安装</button>
+    </div>
+    <div class="note">设备已 root 时静默安装，无需在电视上确认；安装后如未出现在应用管理，点一次刷新。</div>
+  </div>
+  <div class="card">
+    <h2>上传文件到指定目录</h2>
+    <div class="file-row">
+      <input type="file" id="upFile">
+      <input id="upPath" placeholder="目标目录，如 /sdcard/Download 或 /data/local/tmp">
+    </div>
+    <div class="row"><button onclick="uploadFile()">上传</button></div>
+    <div class="note">需 root 才能写入系统目录；未 root 时统一保存到公共下载目录。文件名中的特殊字符会被替换。</div>
+  </div>
+</div>
+
 <div id="toast"></div>
 <script>
 let TOKEN = localStorage.getItem('tv_token') || '';
@@ -148,7 +183,7 @@ function check(){
       if(r.ok){
         document.getElementById('pairBox').style.display='none';
         connTxt.textContent='已连接 · 已授权';
-        loadApps();loadCity();connectLogs();loadPerms();
+        loadApps();loadCity();connectLogs();loadPerms();loadStorage();
         return true;
       }
       document.getElementById('pairBox').style.display='block';
@@ -172,22 +207,27 @@ function doPair(){
        toast('配对成功');
        document.getElementById('pairBox').style.display='none';
        connTxt.textContent='已连接 · 已授权';
-       loadApps();loadCity();connectLogs();loadPerms();
+       loadApps();loadCity();connectLogs();loadPerms();loadStorage();
      }else toast(d.error||'配对失败');
    }).catch(()=>toast('配对请求失败'));
 }
+let ALL_APPS=[];
 function loadApps(){
-  api('/api/apps').then(r=>r.json()).then(list=>{
-    const el=document.getElementById('appList');el.innerHTML='';
-    list.forEach(a=>{
-      const d=document.createElement('div');d.className='app-item'+(a.hidden?' hidden':'');
-      const sys=a.system?'<span class="tag badge">系统</span>':'';
-      const noLaunch=a.launchable?'':'<span class="tag">无入口</span>';
-      d.innerHTML='<span class="nm">'+esc(a.label)+sys+noLaunch+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
-        (a.launchable?'<button class="sm ghost" onclick="move(\''+a.pkg+'\',-1)">上移</button><button class="sm ghost" onclick="move(\''+a.pkg+'\',1)">下移</button><button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>':'')+
-        '<button class="sm danger" onclick="uninstallApp(\''+a.pkg+'\')">卸载</button>';
-      el.appendChild(d);
-    });
+  api('/api/apps').then(r=>r.json()).then(list=>{ALL_APPS=list;renderApps()});
+}
+function renderApps(){
+  const q=(document.getElementById('appSearch').value||'').toLowerCase().trim();
+  const el=document.getElementById('appList');el.innerHTML='';
+  const list=ALL_APPS.filter(a=>!q||a.label.toLowerCase().includes(q)||a.pkg.toLowerCase().includes(q));
+  if(!list.length){el.innerHTML='<div class="note">没有匹配的应用</div>';return}
+  list.forEach(a=>{
+    const d=document.createElement('div');d.className='app-item'+(a.hidden?' hidden':'');
+    const sys=a.system?'<span class="tag badge">系统</span>':'';
+    const noLaunch=a.launchable?'':'<span class="tag">无入口</span>';
+    d.innerHTML='<span class="nm">'+esc(a.label)+sys+noLaunch+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
+      (a.launchable?'<button class="sm ghost" onclick="move(\''+a.pkg+'\',-1)">上移</button><button class="sm ghost" onclick="move(\''+a.pkg+'\',1)">下移</button><button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>':'')+
+      '<button class="sm danger" onclick="uninstallApp(\''+a.pkg+'\')">卸载</button>';
+    el.appendChild(d);
   });
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
@@ -239,6 +279,53 @@ function loadPerms(){
   }).catch(()=>{document.getElementById('permList').textContent='读取失败'});
 }
 function clearLog(id){document.getElementById(id).innerHTML=''}
+function fmtSize(b){if(!b&&b!==0)return '--';const u=['B','KB','MB','GB','TB'];let i=0,n=b;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(1)+' '+u[i]}
+function meter(label,used,total){
+  const pct=total>0?Math.max(0,Math.min(100,used/total*100)):0;
+  const cls=pct>90?'bad':(pct>75?'warn':'');
+  return '<div class="meter"><div class="lbl"><span>'+label+'</span><span>'+fmtSize(used)+' / '+fmtSize(total)+'（'+pct.toFixed(0)+'% 已用）</span></div>'+
+    '<div class="track"><div class="fill '+cls+'" style="width:'+pct+'%"></div></div></div>';
+}
+function loadStorage(){
+  api('/api/storage').then(r=>r.json()).then(d=>{
+    if(!d.ok){document.getElementById('storageBox').innerHTML='<div class="note">读取失败：'+esc(d.error||'未知')+'</div>';return}
+    const memUsed=d.memTotal-d.memAvail, diskUsed=d.diskTotal-d.diskAvail;
+    document.getElementById('storageBox').innerHTML=
+      meter('内存（RAM）',memUsed,d.memTotal)+
+      meter('内部存储',diskUsed,d.diskTotal)+
+      (d.memLow?'<div class="note">系统提示内存不足</div>':'');
+  }).catch(()=>{document.getElementById('storageBox').innerHTML='<div class="note">读取失败</div>'});
+}
+function installApk(){
+  const f=document.getElementById('apkFile').files[0];
+  if(!f){toast('请先选择 APK 文件');return}
+  toast('上传安装中…');
+  const fr=new FileReader();
+  fr.onload=()=>{
+    fetch('/api/install?name='+encodeURIComponent(f.name),
+      {method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/octet-stream'},body:fr.result})
+     .then(r=>r.json()).then(d=>{toast(d.result||'完成');if(d.ok)setTimeout(loadApps,800)})
+     .catch(()=>toast('安装失败，请检查网络'));
+  };
+  fr.onerror=()=>toast('读取文件失败');
+  fr.readAsArrayBuffer(f);
+}
+function uploadFile(){
+  const p=document.getElementById('upPath').value.trim();
+  if(!p){toast('请填写目标目录');return}
+  const f=document.getElementById('upFile').files[0];
+  if(!f){toast('请先选择文件');return}
+  toast('上传中…');
+  const fr=new FileReader();
+  fr.onload=()=>{
+    fetch('/api/upload?name='+encodeURIComponent(f.name)+'&path='+encodeURIComponent(p),
+      {method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/octet-stream'},body:fr.result})
+     .then(r=>r.json()).then(d=>toast(d.result||'完成'))
+     .catch(()=>toast('上传失败，请检查网络'));
+  };
+  fr.onerror=()=>toast('读取文件失败');
+  fr.readAsArrayBuffer(f);
+}
 const logSources={};
 function connectLogs(){
   if(!TOKEN)return;
