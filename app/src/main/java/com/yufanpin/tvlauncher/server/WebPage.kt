@@ -73,6 +73,8 @@ button.danger{background:var(--bad);color:#fff}
 .dir-item .nm2{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dir-item.file{cursor:default;color:var(--sub)}
 .dir-item.file:hover{background:transparent}
+.dir-item .del{padding:3px 9px;font-size:11px;opacity:.7;flex:none}
+.dir-item:hover .del{opacity:1}
 .upbar{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
 .upinfo{font-size:12px;color:var(--sub)}
 .upinfo b{color:var(--acc);font-family:"SFMono-Regular",Consolas,monospace;font-weight:600}
@@ -367,7 +369,9 @@ function loadDir(p){
       const ic=document.createElement('span');ic.className='ic';ic.textContent=isDir?'📁':'📄';
       const nm=document.createElement('span');nm.className='nm2';nm.textContent=name;
       const tag=document.createElement('span');tag.className='tag';tag.textContent=isDir?'进入':'文件';
-      row.appendChild(ic);row.appendChild(nm);row.appendChild(tag);
+      const del=document.createElement('button');del.className='sm danger del';del.textContent='删除';
+      del.onclick=(e)=>{e.stopPropagation();deleteEntry(name,isDir)};
+      row.appendChild(ic);row.appendChild(nm);row.appendChild(tag);row.appendChild(del);
       if(isDir)row.onclick=()=>loadDir(pjoin(CUR_DIR,name));
       return row;
     };
@@ -376,6 +380,15 @@ function loadDir(p){
     if(!d.dirs.length&&!d.files.length)el.innerHTML='<div class="note">当前目录为空</div>';
     if(d.truncated){const t=document.createElement('div');t.className='note';t.textContent='条目过多，仅显示前 800 项';el.appendChild(t)}
   }).catch(()=>{el.innerHTML='<div class="note">读取失败，请检查连接</div>'});
+}
+function deleteEntry(name,isDir){
+  const target=pjoin(CUR_DIR,name);
+  const msg='确定删除'+(isDir?'文件夹':'文件')+'？\n\n'+target+'\n\n'+(isDir?'该文件夹内的所有内容会一并删除，':'')+'删除后无法恢复。';
+  if(!confirm(msg))return;
+  toast('删除中…');
+  api('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:target})})
+   .then(r=>r.json()).then(d=>{toast(d.result||'已处理');loadDir(CUR_DIR)})
+   .catch(()=>toast('删除失败，请检查连接'));
 }
 function uploadOne(file,dir){
   return new Promise(resolve=>{

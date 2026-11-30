@@ -133,6 +133,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/permissions" -> handlePermissions(writer)
                 path == "/api/storage" -> handleStorage(writer)
                 path == "/api/files" -> handleFiles(writer, query)
+                path == "/api/delete" && method == "POST" -> handleDelete(writer, body)
                 path == "/api/install" && method == "POST" -> handleInstall(writer, bodyBytes, query)
                 path == "/api/upload" && method == "POST" -> handleUpload(writer, bodyBytes, query)
                 path == "/api/command" && method == "POST" -> handleCommand(writer, body)
@@ -379,6 +380,51 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             }
         } catch (e: Exception) {
             o.put("ok", false).put("error", e.message ?: "读取失败")
+        }
+        respondJson(writer, o.toString())
+    }
+
+    private fun handleDelete(writer: BufferedWriter, body: String) {
+        val o = JSONObject()
+        try {
+            var target = JSONObject(body).optString("path", "").trim()
+            if (target.isEmpty()) {
+                respondJson(writer, o.put("ok", false).put("result", "缺少要删除的路径").toString()); return
+            }
+            if (!target.startsWith("/")) target = "/$target"
+            while (target.length > 1 && target.endsWith("/")) target = target.dropLast(1)
+            val segs = target.split('/').filter { it.isNotEmpty() }
+            // 安全护栏：只允许删除二级及更深的条目，根目录与 /sdcard、/data、/system 等一级目录不可删
+            if (segs.size < 2) {
+                respondJson(writer, o.put("ok", false)
+                    .put("result", "出于安全考虑，不允许删除根目录或一级系统目录（当前：$target）").toString()); return
+            }
+            if (target.contains("/data/data/${context.packageName}")) {
+                respondJson(writer, o.put("ok", false)
+                    .put("result", "不允许删除桌面应用自身的数据目录").toString()); return
+            }
+            val result = if (RootHelper.isRootAvailable()) {
+                val check = RootHelper.runRoot("test -e ${shQuote(target)} && echo EXIST || echo MISSING")
+                if (!check.contains("EXIST")) {
+                    "目标不存在：$target"
+                } else {
+                    RootHelper.runRoot("rm -rf ${shQuote(target)}")
+                    // 以文件系统真实状态复核，不依赖命令回显
+                    val after = RootHelper.runRoot("test -e ${shQuote(target)} && echo STILL || echo GONE")
+                    if (after.contains("GONE")) "已删除 $target" else "删除失败：$target 仍然存在（可能被系统占用或无权限）"
+                }
+            } else {
+                val f = File(target)
+                when {
+                    !f.exists() -> "目标不存在：$target"
+                    f.delete() -> "已删除 $target"
+                    else -> "删除失败：权限不足（该路径需要 root）"
+                }
+            }
+            o.put("ok", result.startsWith("已删除"))
+            o.put("result", result)
+        } catch (e: Exception) {
+            o.put("ok", false).put("result", "删除异常：${e.message}")
         }
         respondJson(writer, o.toString())
     }
