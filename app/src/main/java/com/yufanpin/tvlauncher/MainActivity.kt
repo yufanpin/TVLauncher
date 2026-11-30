@@ -147,7 +147,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
-            setPadding(dp(72), dp(56), dp(72), dp(96))
+            setPadding(dp(72), dp(52), dp(72), dp(84))
         }
 
         // 顶部状态栏
@@ -210,7 +210,7 @@ class MainActivity : AppCompatActivity() {
         val weatherCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(dp(560), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(32)
+                topMargin = dp(24)
             }
             background = roundedBg(Color.argb(70, 90, 100, 110), dp(28))
             setPadding(dp(32), dp(24), dp(32), dp(24))
@@ -258,7 +258,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 30f
             setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, 0, 0, dp(16))
+            setPadding(0, 0, 0, dp(12))
         }
         content.addView(section)
 
@@ -368,29 +368,29 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { rightMargin = dp(26) }
+            ).apply { rightMargin = dp(22) }
             isFocusable = true
             isClickable = true
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(10), dp(6), dp(10), dp(6))
         }
 
         // 焦点环：画在图标四周的内边距区域，不会被图标盖住
         val ring = GradientDrawable().apply {
-            cornerRadius = dp(50).toFloat()
+            cornerRadius = dp(44).toFloat()
             setColor(Color.TRANSPARENT)
-            setStroke(dp(2), Color.argb(58, 255, 255, 255))
+            setStroke(dp(1), Color.argb(30, 255, 255, 255))
         }
         val plate = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(172), dp(172))
-            setPadding(dp(9), dp(9), dp(9), dp(9))
+            layoutParams = LinearLayout.LayoutParams(dp(154), dp(154))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             background = ring
             clipToOutline = false
             clipChildren = false
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(v: View, o: Outline) {
-                    o.setRoundRect(0, 0, v.width, v.height, dp(50).toFloat())
+                    o.setRoundRect(0, 0, v.width, v.height, dp(44).toFloat())
                 }
             }
         }
@@ -415,37 +415,37 @@ class MainActivity : AppCompatActivity() {
 
         val name = TextView(this).apply {
             text = app.label
-            textSize = 21f
-            setTextColor(Color.argb(235, 235, 238, 245))
-            setPadding(dp(14), dp(10), dp(14), dp(6))
+            textSize = 19f
+            setTextColor(Color.argb(225, 232, 236, 244))
+            setPadding(dp(12), dp(7), dp(12), dp(4))
             gravity = Gravity.CENTER
-            maxWidth = dp(196)
+            maxWidth = dp(176)
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
-            background = roundedBg(Color.argb(72, 8, 10, 14), dp(12))
+            background = roundedBg(Color.TRANSPARENT, dp(10))
         }
         name.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(14) }
+        ).apply { topMargin = dp(9) }
         item.addView(plate)
         item.addView(name)
 
         item.setOnFocusChangeListener { v, hasFocus ->
-            val scale = if (hasFocus) 1.1f else 1f
+            val scale = if (hasFocus) 1.08f else 1f
             v.animate().scaleX(scale).scaleY(scale)
-                .translationY(if (hasFocus) -dp(8).toFloat() else 0f)
-                .setDuration(160).setInterpolator(DecelerateInterpolator()).start()
-            ring.setColor(if (hasFocus) Color.argb(30, 255, 255, 255) else Color.TRANSPARENT)
+                .translationY(if (hasFocus) -dp(6).toFloat() else 0f)
+                .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
+            ring.setColor(if (hasFocus) Color.argb(34, 255, 255, 255) else Color.TRANSPARENT)
             ring.setStroke(
-                if (hasFocus) dp(4) else dp(2),
-                if (hasFocus) Color.WHITE else Color.argb(58, 255, 255, 255)
+                if (hasFocus) dp(4) else dp(1),
+                if (hasFocus) Color.WHITE else Color.argb(30, 255, 255, 255)
             )
             plate.invalidate()
-            plate.elevation = if (hasFocus) dp(16).toFloat() else 0f
-            name.setTextColor(if (hasFocus) Color.WHITE else Color.argb(235, 235, 238, 245))
+            plate.elevation = if (hasFocus) dp(18).toFloat() else 0f
+            name.setTextColor(if (hasFocus) Color.WHITE else Color.argb(225, 232, 236, 244))
             name.setTypeface(null, if (hasFocus) Typeface.BOLD else Typeface.NORMAL)
             (name.background as? GradientDrawable)?.setColor(
-                if (hasFocus) Color.argb(150, 18, 20, 26) else Color.argb(72, 8, 10, 14)
+                if (hasFocus) Color.argb(160, 16, 18, 24) else Color.TRANSPARENT
             )
             if (hasFocus) {
                 ConfigStore.lastFocusedPkg = app.packageName
