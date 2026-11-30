@@ -630,15 +630,10 @@ class MainActivity : AppCompatActivity() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.argb(132, 6, 8, 12)) }
 
         val cols = 6
-        val rows = (apps.size + cols - 1) / cols
-        val chrome = dp(62 + 62)                       // 上下内边距 + 标题区
-        val desiredH = chrome + rows * dp(122)          // 每行约 122dp
-        val maxH = resources.displayMetrics.heightPixels - dp(112)
-        val cardH = minOf(desiredH, maxH)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, cardH
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 gravity = Gravity.CENTER
                 leftMargin = dp(64)
@@ -710,8 +705,16 @@ class MainActivity : AppCompatActivity() {
             clipToPadding = false
             addView(grid)
         }
+        // 先量一遍网格实际高度，再决定滚动区高度：内容少就贴合，多则限高滚动
+        val cardWidth = resources.displayMetrics.widthPixels - dp(128) - dp(84)
+        grid.measure(
+            View.MeasureSpec.makeMeasureSpec(cardWidth, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val maxScrollH = resources.displayMetrics.heightPixels - dp(112 + 124)
+        val scrollH = minOf(grid.measuredHeight, maxScrollH)
         card.addView(scroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            LinearLayout.LayoutParams.MATCH_PARENT, scrollH
         ))
         root.addView(card)
         dlg.setContentView(root)
@@ -725,6 +728,11 @@ class MainActivity : AppCompatActivity() {
                 .setInterpolator(DecelerateInterpolator()).start()
             firstCell?.post { firstCell.requestFocus() }
         }
+        dlg.setOnDismissListener {
+            appsDialog = null
+            val back = appViews[ConfigStore.lastFocusedPkg] ?: appItems.firstOrNull()
+            back?.post { back.requestFocus() }
+        }
         dlg.show()
         appsDialog = dlg
     }
@@ -737,7 +745,7 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(2)
                 bottomMargin = dp(2)
             }
-            setPadding(dp(8), dp(14), dp(8), dp(14))
+            setPadding(dp(8), dp(10), dp(8), dp(10))
             isFocusable = true
             isClickable = true
             background = GradientDrawable().apply {
@@ -747,7 +755,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         cell.addView(ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76))
+            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72))
             scaleType = ImageView.ScaleType.FIT_CENTER
             val d = try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
             if (d != null) setImageDrawable(d)
@@ -761,7 +769,7 @@ class MainActivity : AppCompatActivity() {
             maxWidth = dp(150)
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(0, dp(9), 0, 0)
+            setPadding(0, dp(8), 0, 0)
         }
         cell.addView(label)
         cell.setOnFocusChangeListener { v, hasFocus ->
