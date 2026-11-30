@@ -415,14 +415,14 @@ class MainActivity : AppCompatActivity() {
 
         val name = TextView(this).apply {
             text = app.label
-            textSize = 19f
-            setTextColor(Color.argb(225, 232, 236, 244))
+            textSize = 26f
+            setTextColor(Color.YELLOW) // DIAG
             setPadding(dp(12), dp(7), dp(12), dp(4))
             gravity = Gravity.CENTER
             maxWidth = dp(176)
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
-            background = roundedBg(Color.TRANSPARENT, dp(10))
+            background = roundedBg(Color.MAGENTA, dp(10)) // DIAG
         }
         name.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -442,10 +442,10 @@ class MainActivity : AppCompatActivity() {
             )
             plate.invalidate()
             plate.elevation = if (hasFocus) dp(18).toFloat() else 0f
-            name.setTextColor(if (hasFocus) Color.WHITE else Color.argb(225, 232, 236, 244))
+            name.setTextColor(if (hasFocus) Color.WHITE else Color.YELLOW) // DIAG
             name.setTypeface(null, if (hasFocus) Typeface.BOLD else Typeface.NORMAL)
             (name.background as? GradientDrawable)?.setColor(
-                if (hasFocus) Color.argb(160, 16, 18, 24) else Color.TRANSPARENT
+                if (hasFocus) Color.argb(160, 16, 18, 24) else Color.MAGENTA // DIAG
             )
             if (hasFocus) {
                 ConfigStore.lastFocusedPkg = app.packageName
