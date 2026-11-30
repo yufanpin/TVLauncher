@@ -43,22 +43,27 @@ object RootHelper {
 
     fun grantAll(context: Context): String {
         val pkg = context.packageName
-        val dangerous = arrayOf(
+        // 只授予 Manifest 中实际声明过的权限，否则 pm grant 会抛 SecurityException
+        val declared = context.packageManager
+            .getPackageInfo(pkg, android.content.pm.PackageManager.GET_PERMISSIONS)
+            .requestedPermissions?.toSet() ?: emptySet()
+        val runtimePerms = arrayOf(
             "android.permission.READ_EXTERNAL_STORAGE",
             "android.permission.WRITE_EXTERNAL_STORAGE",
             "android.permission.READ_CONTACTS",
             "android.permission.CALL_PHONE",
             "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION",
             "android.permission.CAMERA",
             "android.permission.RECORD_AUDIO",
             "android.permission.POST_NOTIFICATIONS"
         )
-        val cmds = mutableListOf<String>()
-        dangerous.forEach { cmds.add("pm grant $pkg $it") }
-        cmds.add("appops set $pkg READ_LOGS allow")
-        cmds.add("appops set $pkg GET_USAGE_STATS allow")
-        cmds.add("appops set $pkg SYSTEM_ALERT_WINDOW allow")
-        val out = runRoot(cmds.joinToString("; "))
-        return "已执行 root 授权与 appops 设置：$out"
+        var ok = 0
+        var fail = 0
+        runtimePerms.filter { declared.contains(it) }.forEach { perm ->
+            val out = runRoot("pm grant $pkg $perm")
+            if (out.contains("Exception", true) || out.contains("Unknown", true)) fail++ else ok++
+        }
+        return "授权完成：成功 $ok 项，跳过/失败 $fail 项（仅授予已声明权限）"
     }
 }

@@ -279,7 +279,11 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             }
             val end: () -> Unit = { send("[日志流已结束]") }
             send("[日志流已连接：${if (type == "kernel") "内核日志 dmesg" else "系统日志 logcat"}]")
-            send("[提示] 系统日志仅显示本应用可见内容；内核日志需设备 root 才能读取")
+            if (RootHelper.isRootAvailable()) {
+                send("[权限] 已通过 root 提权，可读取全部应用与系统进程日志")
+            } else {
+                send("[提示] 设备未 root，仅能读取本应用可见内容；内核日志需 root")
+            }
             if (type == "kernel") LogReader.startKernel(send, end) else LogReader.startSystem(send, end)
             // 保持连接直到客户端断开
             while (!socket.isClosed) {
