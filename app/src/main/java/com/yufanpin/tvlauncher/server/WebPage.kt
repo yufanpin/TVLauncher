@@ -40,6 +40,17 @@ button.danger{background:var(--bad);color:#fff}
 .note{color:var(--sub);font-size:12px;margin-top:8px}
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#000;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
 #toast.show{opacity:1}
+.city-item{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;transition:.15s}
+.city-item:hover{border-color:var(--acc);background:#22262e}
+.city-item .cn{font-size:15px;font-weight:600}
+.city-item .cr{font-size:12px;color:var(--sub)}
+.city-current{display:flex;align-items:baseline;gap:14px;padding:18px;background:linear-gradient(135deg,#2a2118,#1c1f26);border:1px solid #3a2f20;border-radius:12px;margin-bottom:14px}
+.city-current .ct{font-size:34px;font-weight:700;color:var(--acc)}
+.city-current .cd{font-size:15px;color:var(--txt)}
+.city-current .cl{font-size:13px;color:var(--sub);margin-left:auto}
+.searchbox{display:flex;gap:8px;margin-bottom:12px}
+.searchbox input{flex:1;font-size:15px;padding:11px 13px}
+.badge{font-size:10px;padding:2px 6px;border-radius:4px;background:#3a3320;color:var(--acc);margin-left:6px}
 </style>
 </head>
 <body>
@@ -66,10 +77,18 @@ button.danger{background:var(--bad);color:#fff}
 </div>
 
 <div class="panel" id="p-weather">
+  <div class="city-current">
+    <span class="ct" id="curTemp">--°C</span>
+    <span class="cd" id="curDesc">获取中</span>
+    <span class="cl" id="curCity">--</span>
+  </div>
   <div class="card">
-    <h2>天气城市</h2>
-    <div class="row"><input id="city" placeholder="如 Hangzhou"><button onclick="saveCity()">保存</button></div>
-    <div class="note">支持：Hangzhou / Beijing / Shanghai / Guangzhou / Shenzhen / Chengdu / Wuhan / Xian</div>
+    <h2>设置天气城市</h2>
+    <div class="searchbox">
+      <input id="citySearch" placeholder="输入城市名，如 江西会昌 / 杭州 / 北京" onkeydown="if(event.key==='Enter')searchCity()">
+      <button onclick="searchCity()">搜索</button>
+    </div>
+    <div id="cityResults"><div class="note">支持全国市县中文名，输入后点搜索选择即可，桌面天气会立即更新。</div></div>
   </div>
 </div>
 
@@ -93,11 +112,7 @@ button.danger{background:var(--bad);color:#fff}
       <button onclick="cmd('home')">返回桌面</button>
       <button onclick="cmd('refresh')">刷新桌面</button>
     </div>
-    <div class="row">
-      <input id="uninstallPkg" placeholder="要卸载的应用包名">
-      <button class="danger" onclick="doUninstall()">卸载应用</button>
-    </div>
-    <div class="note">卸载会弹出系统确认框（TV 上需遥控器确认一次），普通权限无法静默卸载。</div>
+    <div class="note">卸载应用请用「应用管理」里每个应用右侧的卸载按钮。</div>
   </div>
 </div>
 
@@ -166,10 +181,10 @@ function loadApps(){
     const el=document.getElementById('appList');el.innerHTML='';
     list.forEach(a=>{
       const d=document.createElement('div');d.className='app-item'+(a.hidden?' hidden':'');
-      d.innerHTML='<span class="nm">'+esc(a.label)+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
-        '<button class="sm ghost" onclick="move(\''+a.pkg+'\',-1)">上移</button>'+
-        '<button class="sm ghost" onclick="move(\''+a.pkg+'\',1)">下移</button>'+
-        '<button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>'+
+      const sys=a.system?'<span class="tag badge">系统</span>':'';
+      const noLaunch=a.launchable?'':'<span class="tag">无入口</span>';
+      d.innerHTML='<span class="nm">'+esc(a.label)+sys+noLaunch+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
+        (a.launchable?'<button class="sm ghost" onclick="move(\''+a.pkg+'\',-1)">上移</button><button class="sm ghost" onclick="move(\''+a.pkg+'\',1)">下移</button><button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>':'')+
         '<button class="sm danger" onclick="uninstallApp(\''+a.pkg+'\')">卸载</button>';
       el.appendChild(d);
     });
@@ -178,11 +193,41 @@ function loadApps(){
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 function move(pkg,dir){api('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pkg,dir})}).then(r=>r.json()).then(()=>{toast('已调整');loadApps()})}
 function toggleHide(pkg,h){api('/api/hidden',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pkg,hide:!h})}).then(r=>r.json()).then(()=>{toast('已更新');loadApps()})}
-function loadCity(){api('/api/config').then(r=>r.json()).then(d=>{document.getElementById('city').value=d.city||''})}
-function saveCity(){const c=document.getElementById('city').value.trim();api('/api/city',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city:c})}).then(r=>r.json()).then(()=>toast('已保存'))}
+function loadCity(){
+  api('/api/config').then(r=>r.json()).then(d=>{
+    document.getElementById('curCity').textContent=d.city||'--';
+    return api('/api/weather').then(w=>w.json()).then(w=>{
+      document.getElementById('curTemp').textContent=w.temperature||'--°C';
+      document.getElementById('curDesc').textContent=w.description||'';
+    });
+  }).catch(()=>{});
+}
+function searchCity(){
+  const q=document.getElementById('citySearch').value.trim();
+  if(!q){toast('请输入城市名');return}
+  const el=document.getElementById('cityResults');
+  el.innerHTML='<div class="note">搜索中…</div>';
+  fetch('/api/city/search?q='+encodeURIComponent(q),{headers:{'X-Token':TOKEN}}).then(r=>r.json()).then(list=>{
+    if(!list.length){el.innerHTML='<div class="note">未找到该城市，请换个关键词试试</div>';return}
+    el.innerHTML='';
+    list.forEach(c=>{
+      const d=document.createElement('div');d.className='city-item';
+      d.onclick=()=>chooseCity(c);
+      d.innerHTML='<div><div class="cn">'+esc(c.name)+'</div><div class="cr">'+esc(c.region)+'</div></div><button class="sm" style="margin-left:auto">设为天气城市</button>';
+      el.appendChild(d);
+    });
+  }).catch(()=>{el.innerHTML='<div class="note">搜索失败，请检查网络</div>'});
+}
+function chooseCity(c){
+  api('/api/city',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city:c.name,lat:c.lat,lon:c.lon})})
+   .then(r=>r.json()).then(()=>{
+     toast('已设为天气城市：'+c.name);
+     document.getElementById('curCity').textContent=c.name;
+     setTimeout(loadCity,800);
+   });
+}
 function cmd(c){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:c})}).then(r=>r.json()).then(d=>toast(d.result||'已下发'))}
 function sendCmd(c,pkg){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pkg?{cmd:c,pkg}:{cmd:c})}).then(r=>r.json()).then(d=>{toast(d.result||'已下发');if(c==='uninstall'||c==='grant_all'||c==='set_default_home')setTimeout(()=>{loadApps();loadPerms()},600)})}
-function doUninstall(){const p=document.getElementById('uninstallPkg').value.trim();if(!p){toast('请输入包名');return}if(!confirm('确定卸载 '+p+'？'))return;sendCmd('uninstall',p)}
 function uninstallApp(p){if(!confirm('确定卸载 '+p+'？'))return;sendCmd('uninstall',p)}
 function permCmd(c){sendCmd(c)}
 function loadPerms(){

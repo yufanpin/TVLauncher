@@ -25,6 +25,19 @@ object AppRepository {
         }.thenBy { it.label })
     }
 
+    /** 后台管理用：列出全部应用，包含没有启动入口的系统服务/库 */
+    fun listAllApps(context: Context): List<AppInfo> {
+        val pm = context.packageManager
+        val result = mutableListOf<AppInfo>()
+        for (pkg in pm.getInstalledPackages(0)) {
+            val label = pkg.applicationInfo?.loadLabel(pm)?.toString() ?: pkg.packageName
+            if (label.isBlank()) continue
+            val isSystem = (pkg.applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM) ?: 0) != 0
+            result.add(AppInfo(pkg.packageName, label, isSystem))
+        }
+        return result.sortedBy { it.label }
+    }
+
     fun isLaunchable(context: Context, pkg: String): Boolean {
         return try {
             context.packageManager.getLaunchIntentForPackage(pkg) != null

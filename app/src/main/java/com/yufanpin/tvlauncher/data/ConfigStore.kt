@@ -41,6 +41,14 @@ object ConfigStore {
         get() { ensure(); return prefs.getString("weather_city", "Hangzhou") ?: "Hangzhou" }
         set(value) { ensure(); prefs.edit().putString("weather_city", value).apply() }
 
+    var weatherLat: Double
+        get() { ensure(); return prefs.getFloat("weather_lat", 30.27f).toDouble() }
+        set(value) { ensure(); prefs.edit().putFloat("weather_lat", value.toFloat()).apply() }
+
+    var weatherLon: Double
+        get() { ensure(); return prefs.getFloat("weather_lon", 120.15f).toDouble() }
+        set(value) { ensure(); prefs.edit().putFloat("weather_lon", value.toFloat()).apply() }
+
     var pairCode: String
         get() { ensure(); return prefs.getString("pair_code", "") ?: "" }
         set(value) { ensure(); prefs.edit().putString("pair_code", value).apply() }

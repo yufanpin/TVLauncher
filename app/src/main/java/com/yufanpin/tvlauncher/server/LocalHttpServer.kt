@@ -103,9 +103,11 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/logs" && method == "GET" -> { keepOpen = true; handleLogs(writer, socket, query) }
                 path == "/api/apps" -> handleApps(writer)
                 path == "/api/config" -> handleConfig(writer)
+                path == "/api/weather" -> handleWeather(writer)
                 path == "/api/hidden" && method == "POST" -> handleHidden(writer, body)
                 path == "/api/order" && method == "POST" -> handleOrder(writer, body)
                 path == "/api/city" && method == "POST" -> handleCity(writer, body)
+                path == "/api/city/search" -> handleCitySearch(writer, query)
                 path == "/api/permissions" -> handlePermissions(writer)
                 path == "/api/command" && method == "POST" -> handleCommand(writer, body)
                 else -> respondJson(writer, "{\"error\":\"not found\"}", 404)
@@ -140,11 +142,12 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
     private fun handleApps(writer: BufferedWriter) {
         val hidden = ConfigStore.hiddenApps
         val arr = JSONArray()
-        AppRepository.listApps(context).forEach { app ->
+        AppRepository.listAllApps(context).forEach { app ->
             val o = JSONObject()
             o.put("pkg", app.packageName)
             o.put("label", app.label)
             o.put("system", app.isSystem)
+            o.put("launchable", AppRepository.isLaunchable(context, app.packageName))
             o.put("hidden", hidden.contains(app.packageName))
             arr.put(o)
         }
@@ -154,6 +157,8 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
     private fun handleConfig(writer: BufferedWriter) {
         val o = JSONObject()
         o.put("city", ConfigStore.weatherCity)
+        o.put("lat", ConfigStore.weatherLat)
+        o.put("lon", ConfigStore.weatherLon)
         respondJson(writer, o.toString())
     }
 
@@ -195,10 +200,36 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
 
     private fun handleCity(writer: BufferedWriter, body: String) {
         try {
-            val city = JSONObject(body).optString("city", "")
-            if (city.isNotEmpty()) ConfigStore.weatherCity = city
+            val j = JSONObject(body)
+            val city = j.optString("city", "")
+            if (city.isNotEmpty()) {
+                ConfigStore.weatherCity = city
+                if (j.has("lat") && j.has("lon")) {
+                    ConfigStore.weatherLat = j.optDouble("lat", ConfigStore.weatherLat)
+                    ConfigStore.weatherLon = j.optDouble("lon", ConfigStore.weatherLon)
+                }
+                // 通知桌面立即刷新天气
+                RefreshBus.emitWeather()
+            }
             respondJson(writer, "{\"ok\":true}")
         } catch (e: Exception) { respondJson(writer, "{\"error\":\"bad\"}", 400) }
+    }
+
+    private fun handleWeather(writer: BufferedWriter) {
+        kotlinx.coroutines.runBlocking {
+            val w = com.yufanpin.tvlauncher.weather.WeatherRepository.fetch()
+            val o = JSONObject()
+            o.put("temperature", w.temperature)
+            o.put("description", w.description)
+            o.put("city", w.city)
+            respondJson(writer, o.toString())
+        }
+    }
+
+    private fun handleCitySearch(writer: BufferedWriter, query: Map<String, String>) {
+        val q = query["q"] ?: ""
+        val result = com.yufanpin.tvlauncher.weather.CitySearch.search(q)
+        respondJson(writer, result.toString())
     }
 
     private fun handlePermissions(writer: BufferedWriter) {

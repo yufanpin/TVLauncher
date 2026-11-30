@@ -62,11 +62,13 @@ class MainActivity : AppCompatActivity() {
         generatePairCodeIfNeeded()
         showLocalIp()
         RefreshBus.setListener { handler.post { loadApps() } }
+        RefreshBus.setWeatherListener { handler.post { loadWeather() } }
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(clockRunnable)
         RefreshBus.clearListener()
+        RefreshBus.clearWeatherListener()
         super.onDestroy()
     }
 
