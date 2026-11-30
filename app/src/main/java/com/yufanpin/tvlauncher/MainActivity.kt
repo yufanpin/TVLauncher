@@ -740,8 +740,7 @@ class MainActivity : AppCompatActivity() {
         }
         dlg.setOnDismissListener {
             appsDialog = null
-            val back = appViews[ConfigStore.lastFocusedPkg] ?: appItems.firstOrNull()
-            back?.post { back.requestFocus() }
+            restoreAppFocus()
         }
         dlg.show()
         appsDialog = dlg
@@ -805,6 +804,19 @@ class MainActivity : AppCompatActivity() {
         } else {
             Toast.makeText(this, "该应用不可直接打开", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** 从弹层返回或窗口重新获得焦点时，确保应用行有焦点 */
+    private fun restoreAppFocus() {
+        handler.postDelayed({
+            val back = appViews[ConfigStore.lastFocusedPkg] ?: appItems.firstOrNull()
+            if (back != null && !back.hasFocus()) back.requestFocus()
+        }, 80)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && currentFocus == null) restoreAppFocus()
     }
 
     /** 应用不满一屏时整体居中，左右留白一致 */
