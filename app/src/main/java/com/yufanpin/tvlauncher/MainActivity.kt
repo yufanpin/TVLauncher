@@ -603,7 +603,11 @@ class MainActivity : AppCompatActivity() {
                 val sh = maxOf(1, src.height / 24)
                 val small = android.graphics.Bitmap.createScaledBitmap(src, sw, sh, true)
                 val big = android.graphics.Bitmap.createScaledBitmap(small, src.width, src.height, true)
-                layers.add(android.graphics.drawable.BitmapDrawable(resources, big))
+                // 必须屏蔽固有尺寸，否则位图会把 WRAP_CONTENT 的卡片撑到全屏
+                layers.add(object : android.graphics.drawable.BitmapDrawable(resources, big) {
+                    override fun getIntrinsicWidth(): Int = -1
+                    override fun getIntrinsicHeight(): Int = -1
+                })
             }
         } catch (_: Exception) {
         }
