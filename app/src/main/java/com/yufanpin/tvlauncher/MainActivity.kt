@@ -43,6 +43,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var appsScroll: android.widget.HorizontalScrollView
     private lateinit var settingsBtn: TextView
     private val appItems = mutableListOf<View>()
+    private var iconSizeDp = 168
+    private var labelSizeSp = 21f
     private lateinit var weatherTemp: TextView
     private lateinit var weatherDesc: TextView
     private lateinit var weatherCity: TextView
@@ -116,6 +118,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUI(): View {
+        // 按屏幕高度自适应：模拟器 900px 高只有约 545dp，电视 1080p 有 720dp
+        val screenHdp = resources.displayMetrics.heightPixels / resources.displayMetrics.density
+        when {
+            screenHdp >= 700 -> { iconSizeDp = 168; labelSizeSp = 21f }
+            screenHdp >= 620 -> { iconSizeDp = 148; labelSizeSp = 19f }
+            else -> { iconSizeDp = 124; labelSizeSp = 17f }
+        }
         val root = FrameLayout(this).apply { setBackgroundColor(Color.rgb(12, 13, 17)) }
 
         // 壁纸
@@ -147,7 +156,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
-            setPadding(dp(72), dp(52), dp(72), dp(84))
+            setPadding(dp(72), dp(40), dp(72), dp(64))
         }
 
         // 顶部状态栏
@@ -210,7 +219,7 @@ class MainActivity : AppCompatActivity() {
         val weatherCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(dp(560), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(24)
+                topMargin = dp(18)
             }
             background = roundedBg(Color.argb(70, 90, 100, 110), dp(28))
             setPadding(dp(32), dp(24), dp(32), dp(24))
@@ -258,7 +267,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 30f
             setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, 0, 0, dp(12))
+            setPadding(0, 0, 0, dp(8))
         }
         content.addView(section)
 
@@ -383,7 +392,7 @@ class MainActivity : AppCompatActivity() {
             setStroke(dp(1), Color.argb(30, 255, 255, 255))
         }
         val plate = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(154), dp(154))
+            layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp), dp(iconSizeDp))
             setPadding(dp(8), dp(8), dp(8), dp(8))
             background = ring
             clipToOutline = false
@@ -415,14 +424,14 @@ class MainActivity : AppCompatActivity() {
 
         val name = TextView(this).apply {
             text = app.label
-            textSize = 26f
-            setTextColor(Color.YELLOW) // DIAG
+            textSize = labelSizeSp
+            setTextColor(Color.argb(225, 232, 236, 244))
             setPadding(dp(12), dp(7), dp(12), dp(4))
             gravity = Gravity.CENTER
             maxWidth = dp(176)
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
-            background = roundedBg(Color.MAGENTA, dp(10)) // DIAG
+            background = roundedBg(Color.TRANSPARENT, dp(10))
         }
         name.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -442,10 +451,10 @@ class MainActivity : AppCompatActivity() {
             )
             plate.invalidate()
             plate.elevation = if (hasFocus) dp(18).toFloat() else 0f
-            name.setTextColor(if (hasFocus) Color.WHITE else Color.YELLOW) // DIAG
+            name.setTextColor(if (hasFocus) Color.WHITE else Color.argb(225, 232, 236, 244))
             name.setTypeface(null, if (hasFocus) Typeface.BOLD else Typeface.NORMAL)
             (name.background as? GradientDrawable)?.setColor(
-                if (hasFocus) Color.argb(160, 16, 18, 24) else Color.MAGENTA // DIAG
+                if (hasFocus) Color.argb(160, 16, 18, 24) else Color.TRANSPARENT
             )
             if (hasFocus) {
                 ConfigStore.lastFocusedPkg = app.packageName
