@@ -792,7 +792,12 @@ class MainActivity : AppCompatActivity() {
         if (!::appsScroll.isInitialized || !::appsContainer.isInitialized) return
         val contentW = appsContainer.width
         val viewW = appsScroll.width
-        appsContainer.translationX = if (contentW in 1 until viewW) (viewW - contentW) / 2f else 0f
+        // 末项自带 rightMargin 会让内容整体偏左，居中时补偿一半
+        val last = appsContainer.getChildAt(appsContainer.childCount - 1)
+        val trailing = ((last?.layoutParams as? LinearLayout.LayoutParams)?.rightMargin ?: 0)
+        appsContainer.translationX = if (contentW in 1 until viewW) {
+            (viewW - contentW) / 2f + trailing / 2f
+        } else 0f
     }
 
     /** 让获得焦点的图标滚动到可视区域中间 */
