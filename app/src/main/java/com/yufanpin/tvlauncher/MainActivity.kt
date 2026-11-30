@@ -268,13 +268,15 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(18) }
-            background = GradientDrawable().apply {
-                setColor(Color.argb(140, 10, 12, 17))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.argb(72, 200, 214, 232), Color.argb(34, 140, 158, 180))
+            ).apply {
                 cornerRadius = dp(26).toFloat()
-                setStroke(dp(1), Color.argb(46, 255, 255, 255))
+                setStroke(dp(1), Color.argb(72, 255, 255, 255))
             }
             setPadding(dp(36), dp(24), dp(36), dp(24))
-            elevation = dp(10).toFloat()
+            elevation = dp(6).toFloat()
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(v: View, o: Outline) {
                     o.setRoundRect(0, 0, v.width, v.height, dp(26).toFloat())
@@ -634,24 +636,32 @@ class MainActivity : AppCompatActivity() {
         }
         val dlg = Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         // 半透明遮罩，让弹层与桌面有层次
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.argb(205, 4, 6, 9)) }
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.argb(132, 6, 8, 12)) }
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ).apply {
-                leftMargin = dp(56)
-                rightMargin = dp(56)
-                topMargin = dp(44)
-                bottomMargin = dp(44)
+                leftMargin = dp(64)
+                rightMargin = dp(64)
+                topMargin = dp(56)
+                bottomMargin = dp(56)
             }
-            background = GradientDrawable().apply {
-                setColor(Color.argb(250, 20, 23, 30))
-                cornerRadius = dp(28).toFloat()
-                setStroke(dp(1), Color.argb(52, 255, 255, 255))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.argb(214, 34, 39, 50), Color.argb(198, 24, 28, 37))
+            ).apply {
+                cornerRadius = dp(30).toFloat()
+                setStroke(dp(1), Color.argb(60, 255, 255, 255))
             }
-            setPadding(dp(36), dp(28), dp(36), dp(24))
+            setPadding(dp(42), dp(32), dp(42), dp(30))
+            elevation = dp(14).toFloat()
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) {
+                    o.setRoundRect(0, 0, v.width, v.height, dp(30).toFloat())
+                }
+            }
         }
 
         // 标题行
@@ -674,8 +684,8 @@ class MainActivity : AppCompatActivity() {
         card.addView(header)
         card.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                topMargin = dp(16)
-                bottomMargin = dp(10)
+                topMargin = dp(18)
+                bottomMargin = dp(12)
             }
             setBackgroundColor(Color.argb(36, 255, 255, 255))
         })
@@ -737,7 +747,7 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(2)
                 bottomMargin = dp(2)
             }
-            setPadding(dp(6), dp(12), dp(6), dp(12))
+            setPadding(dp(8), dp(14), dp(8), dp(14))
             isFocusable = true
             isClickable = true
             background = GradientDrawable().apply {
