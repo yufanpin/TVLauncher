@@ -384,6 +384,19 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         respondJson(writer, o.toString())
     }
 
+    /** 判断路径是否落在模拟器与电脑共享的挂载点上（该驱动只允许删文件与一级空目录） */
+    private fun sharedMountHint(target: String): String = try {
+        val hit = File("/proc/mounts").readLines().any { line ->
+            val p = line.split(' ')
+            if (p.size < 4 || !line.contains("mumuvmmsf")) return@any false
+            val mp = p[1].trimEnd('/')
+            mp.isNotEmpty() && (target == mp || target.startsWith("$mp/"))
+        }
+        if (hit) "（该目录位于模拟器与电脑共享的文件夹，文件夹本身只能在电脑端删除）" else ""
+    } catch (_: Exception) {
+        ""
+    }
+
     private fun handleDelete(writer: BufferedWriter, body: String) {
         val o = JSONObject()
         try {
@@ -411,7 +424,16 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                     RootHelper.runRoot("rm -rf ${shQuote(target)}")
                     // 以文件系统真实状态复核，不依赖命令回显
                     val after = RootHelper.runRoot("test -e ${shQuote(target)} && echo STILL || echo GONE")
-                    if (after.contains("GONE")) "已删除 $target" else "删除失败：$target 仍然存在（该目录可能是只读或共享挂载，可尝试在电脑端删除）"
+                    if (after.contains("GONE")) {
+                        "已删除 $target"
+                    } else {
+                        val left = RootHelper.runRoot("ls -A ${shQuote(target)} 2>/dev/null")
+                        val emptied = left.startsWith("执行完成") || left.isEmpty()
+                        val hint = sharedMountHint(target)
+                        "删除失败：$target 仍然存在" +
+                            (if (hint.isNotEmpty()) hint else "（可能被系统占用或权限不足）") +
+                            (if (emptied) "，但其中的内容已清空" else "")
+                    }
                 }
             } else {
                 val f = File(target)
