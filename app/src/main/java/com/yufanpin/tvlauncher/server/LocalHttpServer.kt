@@ -127,6 +127,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/config" -> handleConfig(writer)
                 path == "/api/admininfo" && method == "POST" -> handleAdminInfo(writer, body)
                 path == "/api/favorites" && method == "POST" -> handleFavorites(writer, body)
+                path == "/api/unhideall" && method == "POST" -> handleUnhideAll(writer)
                 path == "/api/allapps" && method == "POST" -> handleAllApps(writer, body)
                 path == "/api/weather" -> handleWeather(writer)
                 path == "/api/hidden" && method == "POST" -> handleHidden(writer, body)
@@ -250,6 +251,12 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             broadcastRefresh()
             respondJson(writer, "{\"ok\":true,\"allAppsEnabled\":$enabled}")
         } catch (e: Exception) { respondJson(writer, "{\"error\":\"bad\"}", 400) }
+    }
+
+    private fun handleUnhideAll(writer: BufferedWriter) {
+        ConfigStore.hiddenApps = emptySet()
+        broadcastRefresh()
+        respondJson(writer, "{\"ok\":true}")
     }
 
     private fun handleHidden(writer: BufferedWriter, body: String) {

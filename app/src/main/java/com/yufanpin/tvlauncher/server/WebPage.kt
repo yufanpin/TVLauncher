@@ -122,7 +122,7 @@ button.danger{background:var(--bad);color:#fff}
     <div class="note">桌面只显示上面这 5 个应用，顺序按此处排列。开启开关后，桌面应用行末会出现「全部应用」磁贴，按遥控器下键也能弹出全部应用面板；关闭后完全不可见。</div>
   </div>
   <div class="card">
-    <h2>全部应用（加入桌面 / 隐藏 / 卸载）</h2>
+    <h2>全部应用（加入桌面 / 隐藏 / 卸载） <button class="ghost sm" onclick="unhideAll()">全部显示</button></h2>
     <input id="appSearch" class="app-search" placeholder="搜索应用名称或包名…" oninput="renderApps()">
     <div id="appList">加载中…</div>
     <div class="note">「加入桌面」把应用放进上面的 5 个位置；「隐藏」会让应用在桌面和全部应用面板里都不出现。</div>
@@ -310,6 +310,11 @@ function saveFavs(){
   api('/api/favorites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pkgs:FAVS})})
    .then(r=>r.json()).then(()=>{toast('已更新桌面应用');loadApps()})
    .catch(()=>toast('保存失败，请检查连接'));
+}
+function unhideAll(){
+  if(!confirm('把所有被隐藏的应用恢复显示？'))return;
+  api('/api/unhideall',{method:'POST'}).then(r=>r.json()).then(()=>{toast('已全部恢复');loadApps()})
+   .catch(()=>toast('操作失败，请检查连接'));
 }
 function favAdd(pkg){
   if(FAVS.length>=5){toast('最多 5 个，请先移出一个');return}

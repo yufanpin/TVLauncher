@@ -703,7 +703,7 @@ class MainActivity : AppCompatActivity() {
         dlg.setOnShowListener {
             card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180)
                 .setInterpolator(DecelerateInterpolator()).start()
-            first?.requestFocus()
+            first?.post { first.requestFocus() }
         }
         dlg.show()
         appsDialog = dlg
