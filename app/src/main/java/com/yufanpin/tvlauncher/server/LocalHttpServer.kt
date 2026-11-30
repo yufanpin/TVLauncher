@@ -386,11 +386,13 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
 
     /** 判断路径是否落在模拟器与电脑共享的挂载点上（该驱动只允许删文件与一级空目录） */
     private fun sharedMountHint(target: String): String = try {
+        // /sdcard 是软链接，需先解析成真实路径才能与挂载点前缀匹配
+        val real = try { File(target).canonicalPath } catch (_: Exception) { target }
         val hit = File("/proc/mounts").readLines().any { line ->
             val p = line.split(' ')
             if (p.size < 4 || !line.contains("mumuvmmsf")) return@any false
             val mp = p[1].trimEnd('/')
-            mp.isNotEmpty() && (target == mp || target.startsWith("$mp/"))
+            mp.isNotEmpty() && (real == mp || real.startsWith("$mp/") || target == mp || target.startsWith("$mp/"))
         }
         if (hit) "（该目录位于模拟器与电脑共享的文件夹，文件夹本身只能在电脑端删除）" else ""
     } catch (_: Exception) {
