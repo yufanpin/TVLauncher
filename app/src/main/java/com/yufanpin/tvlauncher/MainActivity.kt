@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var timeText: TextView
     private lateinit var pairCodeText: TextView
     private lateinit var ipText: TextView
+    private lateinit var infoRow: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
     private val clockRunnable = object : Runnable {
         override fun run() {
@@ -77,9 +78,10 @@ class MainActivity : AppCompatActivity() {
         loadApps()
         generatePairCodeIfNeeded()
         showLocalIp()
-        RefreshBus.setListener { handler.post { loadApps() } }
+        RefreshBus.setListener { handler.post { loadApps(); applyAdminInfoVisibility() } }
         RefreshBus.setWeatherListener { handler.post { loadWeather() } }
         weatherRunnable.run()
+        applyAdminInfoVisibility()
     }
 
     override fun onDestroy() {
@@ -105,6 +107,40 @@ class MainActivity : AppCompatActivity() {
         appsContainer.removeAllViews()
         loadApps()
         Toast.makeText(this, "已在桌面首页", Toast.LENGTH_SHORT).show()
+    }
+
+    /** 遥控器菜单键：临时呼出后台地址与配对码，数秒后自动收起 */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            if (!::infoRow.isInitialized) return true
+            if (ConfigStore.showAdminInfo) return true
+            infoRow.visibility = View.VISIBLE
+            infoRow.animate().alpha(1f).setDuration(160).start()
+            handler.removeCallbacks(hideInfoRunnable)
+            handler.postDelayed(hideInfoRunnable, 6000)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    private val hideInfoRunnable = Runnable {
+        if (!::infoRow.isInitialized) return@Runnable
+        if (ConfigStore.showAdminInfo) return@Runnable
+        infoRow.animate().alpha(0f).setDuration(300).withEndAction {
+            if (!ConfigStore.showAdminInfo) infoRow.visibility = View.GONE
+        }.start()
+    }
+
+    /** 常显开关由后台控制；关闭时桌面不占位，菜单键可临时呼出 */
+    private fun applyAdminInfoVisibility() {
+        if (!::infoRow.isInitialized) return
+        if (ConfigStore.showAdminInfo) {
+            infoRow.animate().alpha(1f).setDuration(150).start()
+            infoRow.visibility = View.VISIBLE
+        } else {
+            handler.removeCallbacks(hideInfoRunnable)
+            infoRow.visibility = View.GONE
+        }
     }
 
     private fun requestPermissionsIfNeeded() {
@@ -263,16 +299,6 @@ class MainActivity : AppCompatActivity() {
             )
         })
 
-        // 常用应用标题
-        val section = TextView(this).apply {
-            text = "常用应用"
-            textSize = 30f
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(0, 0, 0, dp(8))
-        }
-        content.addView(section)
-
         // 应用横向列表
         appsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -295,7 +321,7 @@ class MainActivity : AppCompatActivity() {
         val appsRow = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, rowHeight
-            )
+            ).apply { topMargin = dp(10) }
             clipChildren = true
         }
         appsRow.addView(appsScroll)
@@ -322,7 +348,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(appsRow)
 
         // 底部提示行
-        val infoRow = LinearLayout(this).apply {
+        infoRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(

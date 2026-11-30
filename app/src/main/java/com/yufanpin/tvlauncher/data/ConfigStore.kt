@@ -66,6 +66,11 @@ object ConfigStore {
         get() { ensure(); return prefs.getString("last_focused_pkg", "") ?: "" }
         set(value) { ensure(); prefs.edit().putString("last_focused_pkg", value).apply() }
 
+    /** 是否在桌面常显后台地址与配对码（关闭时按遥控器菜单键可临时呼出） */
+    var showAdminInfo: Boolean
+        get() { ensure(); return prefs.getBoolean("show_admin_info", false) }
+        set(value) { ensure(); prefs.edit().putBoolean("show_admin_info", value).apply() }
+
     var autoSetHome: Boolean
         get() { ensure(); return prefs.getBoolean("auto_set_home", true) }
         set(value) { ensure(); prefs.edit().putBoolean("auto_set_home", value).apply() }

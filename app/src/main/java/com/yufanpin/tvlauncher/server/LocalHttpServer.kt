@@ -125,6 +125,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/logs" && method == "GET" -> handleLogs(writer, socket, query)
                 path == "/api/apps" -> handleApps(writer)
                 path == "/api/config" -> handleConfig(writer)
+                path == "/api/admininfo" && method == "POST" -> handleAdminInfo(writer, body)
                 path == "/api/weather" -> handleWeather(writer)
                 path == "/api/hidden" && method == "POST" -> handleHidden(writer, body)
                 path == "/api/order" && method == "POST" -> handleOrder(writer, body)
@@ -205,7 +206,19 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         o.put("city", ConfigStore.weatherCity)
         o.put("lat", ConfigStore.weatherLat)
         o.put("lon", ConfigStore.weatherLon)
+        o.put("showAdminInfo", ConfigStore.showAdminInfo)
         respondJson(writer, o.toString())
+    }
+
+    private fun handleAdminInfo(writer: BufferedWriter, body: String) {
+        try {
+            val show = JSONObject(body).optBoolean("show", false)
+            ConfigStore.showAdminInfo = show
+            broadcastRefresh()
+            respondJson(writer, "{\"ok\":true,\"showAdminInfo\":$show}")
+        } catch (e: Exception) {
+            respondJson(writer, "{\"error\":\"bad\"}", 400)
+        }
     }
 
     private fun handleHidden(writer: BufferedWriter, body: String) {

@@ -80,6 +80,12 @@ button.danger{background:var(--bad);color:#fff}
 .upinfo b{color:var(--acc);font-family:"SFMono-Regular",Consolas,monospace;font-weight:600}
 .dropzone{margin-top:10px;border:1px dashed var(--line);border-radius:10px;padding:16px;text-align:center;color:var(--sub);font-size:12px;transition:.15s}
 .dropzone.hot{border-color:var(--acc);color:var(--acc);background:#221d14}
+.sw{position:relative;display:inline-block;width:48px;height:26px;flex:none;margin-left:auto}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw .track{position:absolute;inset:0;background:#333844;border-radius:26px;transition:.2s;cursor:pointer}
+.sw .track::before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.sw input:checked+.track{background:var(--acc)}
+.sw input:checked+.track::before{transform:translateX(22px)}
 </style>
 </head>
 <body>
@@ -151,6 +157,11 @@ button.danger{background:var(--bad);color:#fff}
   <div class="card">
     <h2>系统权限状态 <button class="ghost sm" onclick="loadPerms()">刷新</button></h2>
     <div id="permList">加载中…</div>
+    <div class="app-item">
+      <span class="nm">桌面常显后台地址与配对码</span>
+      <label class="sw"><input type="checkbox" id="adminInfoSw" onchange="setAdminInfo(this.checked)"><span class="track"></span></label>
+    </div>
+    <div class="note">开启后桌面底部常显地址与配对码；关闭后桌面更干净，在电视上按遥控器「菜单」键可临时呼出 6 秒。</div>
     <div class="row" style="margin-top:12px">
       <button onclick="permCmd('grant_all')">获取全部权限</button>
       <button onclick="permCmd('set_default_home')">设为默认桌面</button>
@@ -311,7 +322,16 @@ function loadPerms(){
       '<div class="app-item"><span class="nm">系统应用（priv-app）</span>'+tag(d.systemApp)+'</div>'+
       '<div class="app-item"><span class="nm">当前默认桌面</span>'+tag(d.defaultHome)+'</div>'+
       '<div class="app-item"><span class="nm">包名</span><span class="tag">'+esc(d.package)+'</span></div>';
+    return api('/api/config').then(r=>r.json()).then(c=>{
+      const sw=document.getElementById('adminInfoSw');
+      if(sw) sw.checked=!!c.showAdminInfo;
+    }).catch(()=>{});
   }).catch(()=>{document.getElementById('permList').textContent='读取失败'});
+}
+function setAdminInfo(v){
+  api('/api/admininfo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({show:v})})
+   .then(r=>r.json()).then(d=>toast(v?'已开启：桌面常显后台地址与配对码':'已关闭：桌面不再显示，按菜单键可临时查看'))
+   .catch(()=>toast('设置失败，请检查连接'));
 }
 function clearLog(id){document.getElementById(id).innerHTML=''}
 function fmtSize(b){if(!b&&b!==0)return '--';const u=['B','KB','MB','GB','TB'];let i=0,n=b;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(1)+' '+u[i]}
