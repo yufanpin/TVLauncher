@@ -268,7 +268,13 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(18) }
-            background = glassBackground(26, 132)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.argb(118, 10, 13, 19), Color.argb(78, 10, 13, 19))
+            ).apply {
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), Color.argb(64, 255, 255, 255))
+            }
             clipToOutline = true
             setPadding(dp(36), dp(24), dp(36), dp(24))
             elevation = dp(6).toFloat()
