@@ -161,7 +161,11 @@ button.danger{background:var(--bad);color:#fff}
       <span class="nm">桌面常显后台地址与配对码</span>
       <label class="sw"><input type="checkbox" id="adminInfoSw" onchange="setAdminInfo(this.checked)"><span class="track"></span></label>
     </div>
-    <div class="note">开启后桌面底部常显地址与配对码；关闭后桌面更干净，在电视上按遥控器「菜单」键可临时呼出 6 秒。</div>
+    <div class="app-item">
+      <span class="nm">右上角显示「设置」按钮</span>
+      <label class="sw"><input type="checkbox" id="settingsSw" onchange="setSettingsBtn(this.checked)"><span class="track"></span></label>
+    </div>
+    <div class="note">开启后桌面底部常显地址与配对码；关闭后桌面更干净，在电视上按遥控器「菜单」键可临时呼出 6 秒。右上角「设置」按钮也可在此关闭，关闭后遥控器上键不会跳到它。</div>
     <div class="row" style="margin-top:12px">
       <button onclick="permCmd('grant_all')">获取全部权限</button>
       <button onclick="permCmd('set_default_home')">设为默认桌面</button>
@@ -325,8 +329,15 @@ function loadPerms(){
     return api('/api/config').then(r=>r.json()).then(c=>{
       const sw=document.getElementById('adminInfoSw');
       if(sw) sw.checked=!!c.showAdminInfo;
+      const sw2=document.getElementById('settingsSw');
+      if(sw2) sw2.checked=(c.showSettingsButton!==false);
     }).catch(()=>{});
   }).catch(()=>{document.getElementById('permList').textContent='读取失败'});
+}
+function setSettingsBtn(v){
+  api('/api/admininfo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({showSettings:v})})
+   .then(r=>r.json()).then(d=>toast(v?'已显示右上角「设置」按钮':'已隐藏右上角「设置」按钮'))
+   .catch(()=>toast('设置失败，请检查连接'));
 }
 function setAdminInfo(v){
   api('/api/admininfo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({show:v})})

@@ -207,15 +207,17 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         o.put("lat", ConfigStore.weatherLat)
         o.put("lon", ConfigStore.weatherLon)
         o.put("showAdminInfo", ConfigStore.showAdminInfo)
+        o.put("showSettingsButton", ConfigStore.showSettingsButton)
         respondJson(writer, o.toString())
     }
 
     private fun handleAdminInfo(writer: BufferedWriter, body: String) {
         try {
-            val show = JSONObject(body).optBoolean("show", false)
-            ConfigStore.showAdminInfo = show
+            val j = JSONObject(body)
+            if (j.has("show")) ConfigStore.showAdminInfo = j.optBoolean("show", false)
+            if (j.has("showSettings")) ConfigStore.showSettingsButton = j.optBoolean("showSettings", true)
             broadcastRefresh()
-            respondJson(writer, "{\"ok\":true,\"showAdminInfo\":$show}")
+            respondJson(writer, "{\"ok\":true,\"showAdminInfo\":${ConfigStore.showAdminInfo},\"showSettingsButton\":${ConfigStore.showSettingsButton}}")
         } catch (e: Exception) {
             respondJson(writer, "{\"error\":\"bad\"}", 400)
         }

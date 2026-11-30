@@ -71,6 +71,11 @@ object ConfigStore {
         get() { ensure(); return prefs.getBoolean("show_admin_info", false) }
         set(value) { ensure(); prefs.edit().putBoolean("show_admin_info", value).apply() }
 
+    /** 是否在桌面右上角显示「设置」按钮 */
+    var showSettingsButton: Boolean
+        get() { ensure(); return prefs.getBoolean("show_settings_button", true) }
+        set(value) { ensure(); prefs.edit().putBoolean("show_settings_button", value).apply() }
+
     var autoSetHome: Boolean
         get() { ensure(); return prefs.getBoolean("auto_set_home", true) }
         set(value) { ensure(); prefs.edit().putBoolean("auto_set_home", value).apply() }

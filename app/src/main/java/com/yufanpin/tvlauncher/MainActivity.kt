@@ -133,13 +133,17 @@ class MainActivity : AppCompatActivity() {
 
     /** 常显开关由后台控制；关闭时桌面不占位，菜单键可临时呼出 */
     private fun applyAdminInfoVisibility() {
-        if (!::infoRow.isInitialized) return
-        if (ConfigStore.showAdminInfo) {
-            infoRow.animate().alpha(1f).setDuration(150).start()
-            infoRow.visibility = View.VISIBLE
-        } else {
-            handler.removeCallbacks(hideInfoRunnable)
-            infoRow.visibility = View.GONE
+        if (::infoRow.isInitialized) {
+            if (ConfigStore.showAdminInfo) {
+                infoRow.animate().alpha(1f).setDuration(150).start()
+                infoRow.visibility = View.VISIBLE
+            } else {
+                handler.removeCallbacks(hideInfoRunnable)
+                infoRow.visibility = View.GONE
+            }
+        }
+        if (::settingsBtn.isInitialized) {
+            settingsBtn.visibility = if (ConfigStore.showSettingsButton) View.VISIBLE else View.GONE
         }
     }
 
@@ -302,6 +306,8 @@ class MainActivity : AppCompatActivity() {
         // 应用横向列表
         appsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
             gravity = Gravity.BOTTOM
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -310,19 +316,19 @@ class MainActivity : AppCompatActivity() {
         appsScroll = HorizontalScrollViewCompat(this).apply {
             addView(appsContainer)
             isHorizontalScrollBarEnabled = false
-            clipChildren = true
-            clipToPadding = true
+            clipChildren = false
+            clipToPadding = false
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
         // 应用行外层：左右两端做渐隐遮罩，避免滚动时半截图标露出硬边
-        val rowHeight = dp(iconSizeDp + 88)
+        val rowHeight = dp(iconSizeDp + 116)
         val appsRow = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, rowHeight
             ).apply { topMargin = dp(10) }
-            clipChildren = true
+            clipChildren = false
         }
         appsRow.addView(appsScroll)
         val fadeColor = Color.rgb(10, 11, 15)
@@ -499,9 +505,9 @@ class MainActivity : AppCompatActivity() {
         item.addView(name)
 
         item.setOnFocusChangeListener { v, hasFocus ->
-            val scale = if (hasFocus) 1.08f else 1f
+            val scale = if (hasFocus) 1.06f else 1f
             v.animate().scaleX(scale).scaleY(scale)
-                .translationY(if (hasFocus) -dp(6).toFloat() else 0f)
+                .translationY(if (hasFocus) -dp(4).toFloat() else 0f)
                 .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
             ring.setColor(if (hasFocus) Color.argb(34, 255, 255, 255) else Color.TRANSPARENT)
             ring.setStroke(
@@ -523,7 +529,9 @@ class MainActivity : AppCompatActivity() {
         // 遥控器向上离开应用行 → 去顶部设置按钮；其余交给系统默认焦点搜索
         item.setOnKeyListener { _, keyCode, event ->
             if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                if (::settingsBtn.isInitialized) { settingsBtn.requestFocus(); true } else false
+                if (::settingsBtn.isInitialized && settingsBtn.visibility == View.VISIBLE) {
+                    settingsBtn.requestFocus(); true
+                } else false
             } else false
         }
         item.setOnClickListener {
