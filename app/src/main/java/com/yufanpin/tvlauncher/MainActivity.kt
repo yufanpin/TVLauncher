@@ -257,13 +257,12 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(18) }
             background = GradientDrawable().apply {
-                setColor(Color.argb(96, 10, 13, 19))
+                setColor(Color.argb(112, 12, 15, 21))
                 cornerRadius = dp(26).toFloat()
                 setStroke(dp(1), Color.argb(58, 255, 255, 255))
             }
             clipToOutline = true
             setPadding(dp(36), dp(24), dp(36), dp(24))
-            elevation = dp(6).toFloat()
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(v: View, o: Outline) {
                     o.setRoundRect(0, 0, v.width, v.height, dp(26).toFloat())
@@ -418,12 +417,6 @@ class MainActivity : AppCompatActivity() {
                     leftMargin = dp(8)
                 }
                 isFocusable = false
-            }
-            if (forecastRow.childCount > 0) {
-                forecastRow.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(64)).apply { leftMargin = dp(8) }
-                    setBackgroundColor(Color.argb(46, 255, 255, 255))
-                })
             }
             col.addView(TextView(this).apply {
                 text = d.weekday
