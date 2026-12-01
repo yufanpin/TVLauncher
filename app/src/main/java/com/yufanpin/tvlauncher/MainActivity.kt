@@ -217,7 +217,10 @@ class MainActivity : AppCompatActivity() {
             textSize = 19f
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
-            background = roundedBg(Color.argb(76, 255, 255, 255), dp(24))
+            // 圆角用超大值强制渲染为标准胶囊（药丸）形，不随高度变化走样；
+            // 焦点态只变色不加描边——setStroke 会让 GradientDrawable 重建路径压小圆角，
+            // 药丸会变成小圆角方块，且白描边叠在白底上本就不可见
+            background = roundedBg(Color.argb(76, 255, 255, 255), 999)
             setPadding(dp(26), dp(9), dp(26), dp(9))
             isFocusable = true
             isClickable = true
@@ -229,7 +232,6 @@ class MainActivity : AppCompatActivity() {
             setOnFocusChangeListener { v, hasFocus ->
                 val bg = v.background as? GradientDrawable
                 bg?.setColor(if (hasFocus) Color.WHITE else Color.argb(76, 255, 255, 255))
-                bg?.setStroke(if (hasFocus) dp(3) else 0, if (hasFocus) Color.WHITE else Color.TRANSPARENT)
                 setTextColor(if (hasFocus) Color.rgb(18, 20, 26) else Color.WHITE)
                 v.animate().scaleX(if (hasFocus) 1.08f else 1f).scaleY(if (hasFocus) 1.08f else 1f)
                     .setDuration(140).start()
