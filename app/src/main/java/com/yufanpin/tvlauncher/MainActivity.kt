@@ -402,7 +402,7 @@ class MainActivity : AppCompatActivity() {
         private val blockedKeys = intArrayOf(
             android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
             android.view.KeyEvent.KEYCODE_PAGE_UP, android.view.KeyEvent.KEYCODE_PAGE_DOWN,
-            android.view.KeyEvent.KEYCODE_HOME, android.view.KeyEvent.KEYCODE_END,
+            android.view.KeyEvent.KEYCODE_HOME, android.view.KeyEvent.KEYCODE_MOVE_END,
             android.view.KeyEvent.KEYCODE_SPACE
         )
         private fun blocked(keyCode: Int) = blockedKeys.contains(keyCode)
