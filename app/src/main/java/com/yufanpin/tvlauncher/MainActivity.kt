@@ -76,10 +76,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ConfigStore.init(applicationContext)
-        // 开机无缝：① 窗口背景直接用同一张壁纸——窗口出现的第一帧就是壁纸，
-        // 不会露出主题默认黑底；② FLAG_SHOW_WALLPAPER 让系统壁纸垫在窗口之下，
-        // 窗口 surface 出现前也持续显示壁纸。两者与桌面内容为同一张图，过渡无感
-        window.setBackgroundDrawableResource(R.drawable.wallpaper)
+        // 开机无缝：主题 windowBackground 已是壁纸（决定系统启动窗口的样子），
+        // 这里再声明 FLAG_SHOW_WALLPAPER 让窗口 surface 出现前系统壁纸也继续垫底
         window.setFlags(
             android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER,
             android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
