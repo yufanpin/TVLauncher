@@ -74,23 +74,29 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ConfigStore.init(applicationContext)
-        // 窗口透明底、垫在系统壁纸之上：开机时壁纸会持续显示到本窗口第一帧画出为止。
-        // 否则窗口一出现壁纸就被撤走，第一帧前的默认黑底会露出来（开机壁纸后黑屏一段）
+        // 开机无缝：① 窗口背景直接用同一张壁纸——窗口出现的第一帧就是壁纸，
+        // 不会露出主题默认黑底；② FLAG_SHOW_WALLPAPER 让系统壁纸垫在窗口之下，
+        // 窗口 surface 出现前也持续显示壁纸。两者与桌面内容为同一张图，过渡无感
+        window.setBackgroundDrawableResource(R.drawable.wallpaper)
         window.setFlags(
             android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER,
             android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
         )
         setContentView(buildUI())
-        requestPermissionsIfNeeded()
-        LocalServerService.start(this)
-        clockRunnable.run()
-        loadApps()
-        generatePairCodeIfNeeded()
-        showLocalIp()
-        RefreshBus.setListener { handler.post { loadApps(); applyAdminInfoVisibility() } }
-        RefreshBus.setWeatherListener { handler.post { loadWeather() } }
-        weatherRunnable.run()
-        applyAdminInfoVisibility()
+        // 耗时初始化（枚举应用、加载图标、天气、起服务）全部挪到首帧之后执行，
+        // 缩短「窗口已出现、内容还没画出」的空窗期，开机不再黑屏一段
+        window.decorView.post {
+            requestPermissionsIfNeeded()
+            LocalServerService.start(this)
+            clockRunnable.run()
+            loadApps()
+            generatePairCodeIfNeeded()
+            showLocalIp()
+            RefreshBus.setListener { handler.post { loadApps(); applyAdminInfoVisibility() } }
+            RefreshBus.setWeatherListener { handler.post { loadWeather() } }
+            weatherRunnable.run()
+            applyAdminInfoVisibility()
+        }
     }
 
     override fun onDestroy() {
