@@ -3,7 +3,10 @@
     <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowFullscreen">true</item>
-        <item name="android:windowBackground">@android:color/black</item>
+        <!-- 启动窗口（Starting Window）背景用桌面壁纸：系统在进程起来之前就会用
+             主题的 windowBackground 先盖一个窗口，设成黑色就是开机黑屏一段的来源。
+             用同一张壁纸后，启动窗口→真实界面全程无缝 -->
+        <item name="android:windowBackground">@drawable/wallpaper</item>
         <item name="android:windowTranslucentStatus">true</item>
         <item name="android:windowTranslucentNavigation">true</item>
     </style>
