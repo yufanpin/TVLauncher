@@ -119,6 +119,7 @@
 
 - **默认桌面**：Manifest 声明 `category.HOME`；已 root 且 `auto_set_home` 为真时，应用启动后自动把自己设为默认桌面（`cmd package set-home-activity`）
 - **开机壁纸同步**：首次启动会把系统静态壁纸设置成与桌面背景同一张图（`SET_WALLPAPER`，仅执行一次）。否则开机时 SystemUI 会先绘制系统壁纸——若设备之前用过别的桌面，那里残留的是旧桌面的壁纸，桌面窗口起来前会闪现一瞬
+- **开机无缝过渡**：① 主题 `windowBackground` 设为壁纸（系统拉起 Activity 时会先用它画"启动窗口"，设成黑色就会出现"壁纸之后黑屏一段"）；② 窗口声明 `FLAG_SHOW_WALLPAPER`，窗口 surface 出现前系统壁纸继续垫底；③ 应用列表/图标/天气等耗时初始化移到首帧之后、枚举与图标加载放后台线程，缩短首帧前的空窗
 - **开机自启**：接收 `BOOT_COMPLETED` / `LOCKED_BOOT_COMPLETED`，拉起桌面与后台服务
 - **常驻服务**：`LocalServerService` 前台服务承载 HTTP 服务，端口 8080
 - **root 增强**：静默卸载（`pm uninstall -k --user 0`）、批量授权运行时权限、读取内核日志、读写 `/sdcard` 与系统目录
