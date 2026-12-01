@@ -418,6 +418,14 @@ class MainActivity : AppCompatActivity() {
         override fun setAlpha(alpha: Int) { paint.alpha = alpha }
         override fun setColorFilter(cf: android.graphics.ColorFilter?) { paint.colorFilter = cf }
         override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+        // 轮廓必须同为胶囊形：系统焦点高亮/阴影按 outline 取形，
+        // 默认 Drawable 轮廓是矩形，会盖出切角方框
+        override fun getOutline(outline: android.graphics.Outline) {
+            val b = bounds
+            if (b.isEmpty) return
+            val r = minOf(b.width(), b.height()) / 2f
+            outline.setRoundRect(b.left, b.top, b.right, b.bottom, r)
+        }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -519,6 +527,7 @@ class MainActivity : AppCompatActivity() {
     /** 统一的焦点视觉：白环 + 深色内衬 + 轻微放大上浮 */
     private fun applyFocusEffect(item: View, ring: GradientDrawable, border: android.graphics.drawable.LayerDrawable, plate: FrameLayout, name: TextView?, memoryPkg: String?) {
         item.setOnFocusChangeListener { v, hasFocus ->
+            android.util.Log.d("TVL", "appFocus pkg=$memoryPkg hasFocus=$hasFocus left=${v.left} tX=${appsContainer.translationX} scrollX=${appsScroll.scrollX}")
             val scale = if (hasFocus) 1.06f else 1f
             v.animate().scaleX(scale).scaleY(scale)
                 .translationY(if (hasFocus) -dp(4).toFloat() else 0f)
@@ -875,6 +884,7 @@ class MainActivity : AppCompatActivity() {
         // 末项自带 rightMargin 会让内容整体偏左，居中时补偿一半
         val last = appsContainer.getChildAt(appsContainer.childCount - 1)
         val trailing = ((last?.layoutParams as? LinearLayout.LayoutParams)?.rightMargin ?: 0)
+        android.util.Log.d("TVL", "centerAppsRow contentW=$contentW viewW=$viewW trailing=$trailing tX=${appsContainer.translationX}")
         appsContainer.translationX = if (contentW in 1 until viewW) {
             (viewW - contentW) / 2f + trailing / 2f
         } else 0f
@@ -883,6 +893,7 @@ class MainActivity : AppCompatActivity() {
     /** 让获得焦点的图标滚动到可视区域中间 */
     private fun scrollItemIntoView(v: View) {
         if (!::appsScroll.isInitialized || !::appsContainer.isInitialized) return
+        android.util.Log.d("TVL", "scrollIntoView left=${v.left} w=${v.width} scrollX=${appsScroll.scrollX} svW=${appsScroll.width} cW=${appsContainer.width} tX=${appsContainer.translationX}")
         // 仅当焦点图标超出可视区域时才滚动补足，不做居中滚动，
         // 避免每次切换焦点都让整行应用跟着平移
         val visLeft = v.left - appsScroll.scrollX
