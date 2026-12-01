@@ -497,7 +497,7 @@ class MainActivity : AppCompatActivity() {
             v.animate().scaleX(scale).scaleY(scale)
                 .translationY(if (hasFocus) -dp(4).toFloat() else 0f)
                 .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
-            ring.setColor(if (hasFocus) Color.argb(210, 10, 12, 16) else Color.TRANSPARENT)
+            // 描边放在 foreground，确保始终绘制在图标之上，不会被自适应图标的不透明背景遮住顶部
             ring.setStroke(
                 if (hasFocus) dp(4) else 0,
                 if (hasFocus) Color.WHITE else Color.TRANSPARENT
@@ -529,6 +529,12 @@ class MainActivity : AppCompatActivity() {
             clipToPadding = false
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
+        // 深色内衬作为 background（在图标下层），白色描边作为 foreground（在图标上层）
+        // 这样描边不会被自适应图标的不透明背景遮挡，四边闭合连贯
+        val plateBg = GradientDrawable().apply {
+            cornerRadius = dp(44).toFloat()
+            setColor(Color.argb(210, 10, 12, 16))
+        }
         val ring = GradientDrawable().apply {
             cornerRadius = dp(44).toFloat()
             setColor(Color.TRANSPARENT)
@@ -537,7 +543,8 @@ class MainActivity : AppCompatActivity() {
         val plate = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp + 12), dp(iconSizeDp + 12))
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = ring
+            background = plateBg
+            foreground = ring
             clipToOutline = false
             clipChildren = false
             outlineProvider = object : ViewOutlineProvider() {
