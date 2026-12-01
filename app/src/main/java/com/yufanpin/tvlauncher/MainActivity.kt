@@ -500,7 +500,7 @@ class MainActivity : AppCompatActivity() {
             // 内衬逻辑保持原样：焦点时出现，非焦点透明
             ring.setColor(if (hasFocus) Color.argb(210, 10, 12, 16) else Color.TRANSPARENT)
             // 描边作为 foreground，系统保证绘制在内容之上，完整闭合
-            border.setStroke(if (hasFocus) dp(6) else 0, if (hasFocus) Color.RED else Color.TRANSPARENT)
+            border.setStroke(if (hasFocus) dp(4) else 0, if (hasFocus) Color.WHITE else Color.TRANSPARENT)
             plate.invalidate()
             // 去掉 elevation，避免硬件加速下离屏 outline 裁剪掉描边顶部
             name?.setTextColor(if (hasFocus) Color.WHITE else Color.argb(225, 232, 236, 244))
@@ -531,7 +531,7 @@ class MainActivity : AppCompatActivity() {
         // 固定尺寸体系：图标盒、内衬板、描边框全部基于同一组常量，边界完全确定，
         // 不依赖 MATCH_PARENT 的自适应绘制，从机制上杜绝描边与图标错位/U 型断裂
         val iconBox = dp(iconSizeDp)          // 图标显示尺寸（固定）
-        val framePad = dp(8)                  // 描边框与图标的间隔
+        val framePad = dp(14)                 // 描边框与图标的间隔，足够大以区分描边与图标白边
         val plateSize = iconBox + framePad * 2 // 描边框尺寸（固定）
         val ring = GradientDrawable().apply {
             cornerRadius = dp(42).toFloat()
