@@ -389,7 +389,15 @@ class MainActivity : AppCompatActivity() {
         return root
     }
 
-    private inner class HorizontalScrollViewCompat(ctx: android.content.Context) : android.widget.HorizontalScrollView(ctx)
+    private inner class HorizontalScrollViewCompat(ctx: android.content.Context) : android.widget.HorizontalScrollView(ctx) {
+        // 禁用系统在焦点变化时的自动滚动（requestRectangleOnScreen 触发），
+        // 否则每次切换焦点整行应用都会跟着平移；滚动只由 scrollItemIntoView 按需执行
+        override fun requestChildRectangleOnScreen(
+            child: View,
+            rectangle: android.graphics.Rect,
+            immediate: Boolean
+        ): Boolean = false
+    }
 
     private fun roundedBg(color: Int, radius: Int): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius.toFloat() }
