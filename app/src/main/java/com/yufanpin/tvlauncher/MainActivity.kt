@@ -491,7 +491,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 统一的焦点视觉：白环 + 深色内衬 + 轻微放大上浮 */
-    private fun applyFocusEffect(item: View, ring: GradientDrawable, border: GradientDrawable, plate: FrameLayout, name: TextView?, memoryPkg: String?) {
+    private fun applyFocusEffect(item: View, ring: GradientDrawable, border: android.graphics.drawable.LayerDrawable, plate: FrameLayout, name: TextView?, memoryPkg: String?) {
         item.setOnFocusChangeListener { v, hasFocus ->
             val scale = if (hasFocus) 1.06f else 1f
             v.animate().scaleX(scale).scaleY(scale)
@@ -499,8 +499,17 @@ class MainActivity : AppCompatActivity() {
                 .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
             // 内衬逻辑保持原样：焦点时出现，非焦点透明
             ring.setColor(if (hasFocus) Color.argb(210, 10, 12, 16) else Color.TRANSPARENT)
-            // 描边作为 foreground，系统保证绘制在内容之上，完整闭合
-            border.setStroke(if (hasFocus) dp(4) else 0, if (hasFocus) Color.WHITE else Color.TRANSPARENT)
+            // 双层描边：深色外轮廓 + 白色内线，白线被深色夹住，在亮壁纸/白图标上都清晰
+            val dark = border.getDrawable(0) as GradientDrawable
+            val white = border.getDrawable(1) as GradientDrawable
+            if (hasFocus) {
+                dark.setStroke(dp(8), Color.argb(235, 8, 10, 14))
+                white.setStroke(dp(4), Color.WHITE)
+            } else {
+                dark.setStroke(0, Color.TRANSPARENT)
+                white.setStroke(0, Color.TRANSPARENT)
+            }
+            border.invalidate()
             plate.invalidate()
             // 去掉 elevation，避免硬件加速下离屏 outline 裁剪掉描边顶部
             name?.setTextColor(if (hasFocus) Color.WHITE else Color.argb(225, 232, 236, 244))
@@ -537,11 +546,18 @@ class MainActivity : AppCompatActivity() {
             cornerRadius = dp(42).toFloat()
             setColor(Color.TRANSPARENT)
         }
-        val border = GradientDrawable().apply {
+        // 双层描边：底层深色轮廓 + 上层白色线，同心同圆角，形成深色包边
+        val darkLine = GradientDrawable().apply {
             cornerRadius = dp(42).toFloat()
             setColor(Color.TRANSPARENT)
             setStroke(0, Color.TRANSPARENT)
         }
+        val whiteLine = GradientDrawable().apply {
+            cornerRadius = dp(42).toFloat()
+            setColor(Color.TRANSPARENT)
+            setStroke(0, Color.TRANSPARENT)
+        }
+        val border = android.graphics.drawable.LayerDrawable(arrayOf(darkLine, whiteLine))
         val plate = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(plateSize, plateSize)
             background = ring
