@@ -491,17 +491,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 统一的焦点视觉：白环 + 深色内衬 + 轻微放大上浮 */
-    private fun applyFocusEffect(item: View, ring: GradientDrawable, plateBg: GradientDrawable, plate: FrameLayout, name: TextView?, memoryPkg: String?) {
+    private fun applyFocusEffect(item: View, ring: GradientDrawable, border: GradientDrawable, plate: FrameLayout, name: TextView?, memoryPkg: String?) {
         item.setOnFocusChangeListener { v, hasFocus ->
             val scale = if (hasFocus) 1.06f else 1f
             v.animate().scaleX(scale).scaleY(scale)
                 .translationY(if (hasFocus) -dp(4).toFloat() else 0f)
                 .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
-            // 内衬只在焦点时出现，非焦点完全透明，保持桌面干净
-            plateBg.setColor(if (hasFocus) Color.argb(210, 10, 12, 16) else Color.TRANSPARENT)
-            // 描边放在 foreground，绘制在图标之上，四边闭合连贯
-            ring.setStroke(
-                if (hasFocus) dp(6) else 0,
+            // 内衬逻辑保持原样：焦点时出现，非焦点透明
+            ring.setColor(if (hasFocus) Color.argb(210, 10, 12, 16) else Color.TRANSPARENT)
+            // 描边独立放在 foreground（图标上层），避免被不透明图标遮住导致 U 型断裂
+            border.setStroke(
+                if (hasFocus) dp(4) else 0,
                 if (hasFocus) Color.WHITE else Color.TRANSPARENT
             )
             plate.invalidate()
@@ -531,12 +531,14 @@ class MainActivity : AppCompatActivity() {
             clipToPadding = false
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
-        // 内衬默认透明，只在焦点时出现；描边放 foreground，绘制在图标之上
-        val plateBg = GradientDrawable().apply {
+        // 原始视觉：内衬作为 background，焦点时才出现；透明穿透感保持不变
+        val ring = GradientDrawable().apply {
             cornerRadius = dp(44).toFloat()
             setColor(Color.TRANSPARENT)
+            setStroke(0, Color.TRANSPARENT)
         }
-        val ring = GradientDrawable().apply {
+        // 描边单独一层 foreground，绘制在图标之上，只负责白色边框，四边闭合
+        val border = GradientDrawable().apply {
             cornerRadius = dp(44).toFloat()
             setColor(Color.TRANSPARENT)
             setStroke(0, Color.TRANSPARENT)
@@ -544,8 +546,8 @@ class MainActivity : AppCompatActivity() {
         val plate = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp + 12), dp(iconSizeDp + 12))
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = plateBg
-            foreground = ring
+            background = ring
+            foreground = border
             clipToOutline = false
             clipChildren = false
             outlineProvider = object : ViewOutlineProvider() {
@@ -581,7 +583,7 @@ class MainActivity : AppCompatActivity() {
         ).apply { topMargin = dp(9) }
         item.addView(plate)
         item.addView(name)
-        applyFocusEffect(item, ring, plateBg, plate, name, app.packageName)
+        applyFocusEffect(item, ring, border, plate, name, app.packageName)
         item.setOnKeyListener { _, keyCode, event ->
             if (event.action == KeyEvent.ACTION_DOWN) {
                 when (keyCode) {
