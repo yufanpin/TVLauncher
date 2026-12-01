@@ -118,6 +118,7 @@
 ## 三、系统集成
 
 - **默认桌面**：Manifest 声明 `category.HOME`；已 root 且 `auto_set_home` 为真时，应用启动后自动把自己设为默认桌面（`cmd package set-home-activity`）
+- **开机壁纸同步**：首次启动会把系统静态壁纸设置成与桌面背景同一张图（`SET_WALLPAPER`，仅执行一次）。否则开机时 SystemUI 会先绘制系统壁纸——若设备之前用过别的桌面，那里残留的是旧桌面的壁纸，桌面窗口起来前会闪现一瞬
 - **开机自启**：接收 `BOOT_COMPLETED` / `LOCKED_BOOT_COMPLETED`，拉起桌面与后台服务
 - **常驻服务**：`LocalServerService` 前台服务承载 HTTP 服务，端口 8080
 - **root 增强**：静默卸载（`pm uninstall -k --user 0`）、批量授权运行时权限、读取内核日志、读写 `/sdcard` 与系统目录
@@ -215,6 +216,7 @@ adb install -r app-debug.apk
 | `pair_code` | string | 空 | 6 位配对码（首次启动生成） |
 | `admin_token` | string | 空 | 后台访问令牌 |
 | `wallpaper_mode` | string | default | 壁纸模式（预留） |
+| `system_wallpaper_synced` | bool | false | 是否已把系统壁纸同步为桌面壁纸（开机防闪现旧壁纸） |
 | `auto_set_home` | bool | true | root 下是否自动设为默认桌面 |
 
 ---

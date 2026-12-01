@@ -1,6 +1,8 @@
 package com.yufanpin.tvlauncher
 
 import android.app.Application
+import android.app.WallpaperManager
+import android.graphics.BitmapFactory
 import com.yufanpin.tvlauncher.data.ConfigStore
 import com.yufanpin.tvlauncher.server.RootHelper
 
@@ -14,6 +16,25 @@ class LauncherApp : Application() {
                 if (ConfigStore.autoSetHome && RootHelper.isRootAvailable() && !RootHelper.isDefaultHome(this)) {
                     RootHelper.runRoot("cmd package set-home-activity $packageName/$packageName.MainActivity")
                 }
+            } catch (_: Exception) {}
+        }.apply { isDaemon = true }.start()
+        syncSystemWallpaper()
+    }
+
+    /**
+     * 把系统壁纸同步成本应用的桌面壁纸（仅首次执行一次）。
+     * 开机时 SystemUI 会先绘制系统静态壁纸，桌面窗口起来前会露出一瞬；
+     * 本应用不设置系统壁纸的话，那里残留的是旧桌面的壁纸——即"开机闪现旧桌面壁纸"。
+     * 同步后系统壁纸与桌面背景为同一张图，开机过渡无缝。
+     */
+    private fun syncSystemWallpaper() {
+        if (ConfigStore.systemWallpaperSynced) return
+        Thread {
+            try {
+                val bmp = BitmapFactory.decodeResource(resources, R.drawable.wallpaper) ?: return@Thread
+                WallpaperManager.getInstance(this).setBitmap(bmp)
+                bmp.recycle()
+                ConfigStore.systemWallpaperSynced = true
             } catch (_: Exception) {}
         }.apply { isDaemon = true }.start()
     }
