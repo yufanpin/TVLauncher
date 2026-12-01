@@ -509,7 +509,7 @@ class MainActivity : AppCompatActivity() {
                 dark.setStroke(0, Color.TRANSPARENT)
                 white.setStroke(0, Color.TRANSPARENT)
             }
-            border.invalidate()
+            border.invalidateSelf()
             plate.invalidate()
             // 去掉 elevation，避免硬件加速下离屏 outline 裁剪掉描边顶部
             name?.setTextColor(if (hasFocus) Color.WHITE else Color.argb(225, 232, 236, 244))
