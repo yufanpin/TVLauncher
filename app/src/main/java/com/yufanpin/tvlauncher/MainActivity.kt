@@ -543,17 +543,17 @@ class MainActivity : AppCompatActivity() {
         val framePad = dp(14)                 // 描边框与图标的间隔，足够大以区分描边与图标白边
         val plateSize = iconBox + framePad * 2 // 描边框尺寸（固定）
         val ring = GradientDrawable().apply {
-            cornerRadius = dp(42).toFloat()
+            cornerRadius = dp(22).toFloat()
             setColor(Color.TRANSPARENT)
         }
         // 双层描边：底层深色轮廓 + 上层白色线，同心同圆角，形成深色包边
         val darkLine = GradientDrawable().apply {
-            cornerRadius = dp(42).toFloat()
+            cornerRadius = dp(22).toFloat()
             setColor(Color.TRANSPARENT)
             setStroke(0, Color.TRANSPARENT)
         }
         val whiteLine = GradientDrawable().apply {
-            cornerRadius = dp(42).toFloat()
+            cornerRadius = dp(22).toFloat()
             setColor(Color.TRANSPARENT)
             setStroke(0, Color.TRANSPARENT)
         }
