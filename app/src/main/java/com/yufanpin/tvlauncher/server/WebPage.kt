@@ -122,10 +122,10 @@ button.danger{background:var(--bad);color:#fff}
     <div class="note">桌面只显示上面这 5 个应用，顺序按此处排列。开启开关后，桌面应用行末会出现「全部应用」磁贴，按遥控器下键也能弹出全部应用面板；关闭后完全不可见。</div>
   </div>
   <div class="card">
-    <h2>全部应用（加入桌面 / 隐藏 / 卸载） <button class="ghost sm" onclick="unhideAll()">全部显示</button></h2>
+    <h2>全部应用（加入桌面 / 隐藏 / 禁用 / 卸载） <button class="ghost sm" onclick="unhideAll()">全部显示</button></h2>
     <input id="appSearch" class="app-search" placeholder="搜索应用名称或包名…" oninput="renderApps()">
     <div id="appList">加载中…</div>
-    <div class="note">「加入桌面」把应用放进上面的 5 个位置；「隐藏」会让应用在桌面和全部应用面板里都不出现。</div>
+    <div class="note">「加入桌面」把应用放进上面的 5 个位置；「隐藏」会让应用在桌面和全部应用面板里都不出现；「禁用」是可逆的强制停用（需 root），禁用后应用立即从桌面消失、图标变灰且无法启动，数据保留，随时可「启用」恢复。</div>
   </div>
 </div>
 
@@ -281,9 +281,11 @@ function doPair(){
 }
 let ALL_APPS=[];
 let FAVS=[];
+let SELF_PKG='';
 function loadApps(){
   api('/api/config').then(r=>r.json()).then(c=>{
     FAVS=c.favorites||[];
+    SELF_PKG=c.selfPkg||'';
     const sw=document.getElementById('allAppsSw');
     if(sw) sw.checked=!!c.allAppsEnabled;
     renderFavs();
@@ -337,18 +339,30 @@ function renderApps(){
   const list=ALL_APPS.filter(a=>!q||a.label.toLowerCase().includes(q)||a.pkg.toLowerCase().includes(q));
   if(!list.length){el.innerHTML='<div class="note">没有匹配的应用</div>';return}
   list.forEach(a=>{
-    const d=document.createElement('div');d.className='app-item'+(a.hidden?' hidden':'');
+    const d=document.createElement('div');d.className='app-item'+((a.hidden||a.disabled)?' hidden':'');
     const sys=a.system?'<span class="tag badge">系统</span>':'';
     const isFav=FAVS.indexOf(a.pkg)>=0?'<span class="tag badge">桌面</span>':'';
+    const dis=a.disabled?'<span class="tag badge">已禁用</span>':'';
     const noLaunch=a.launchable?'':'<span class="tag">无入口</span>';
-    d.innerHTML='<span class="nm">'+esc(a.label)+sys+isFav+noLaunch+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
+    const disBtn=(a.pkg===SELF_PKG)?'':'<button class="sm '+(a.disabled?'':'danger')+'" onclick="toggleDisable(\''+a.pkg+'\','+(!!a.disabled)+')">'+(a.disabled?'启用':'禁用')+'</button>';
+    d.innerHTML='<span class="nm">'+esc(a.label)+sys+isFav+dis+noLaunch+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
       (a.launchable?((FAVS.indexOf(a.pkg)>=0)
         ?'<button class="sm ghost" onclick="favRemoveByPkg(\''+a.pkg+'\')">移出桌面</button>'
         :'<button class="sm" onclick="favAdd(\''+a.pkg+'\')">加入桌面</button>')
         +'<button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>':'')+
+      disBtn+
       '<button class="sm danger" onclick="uninstallApp(\''+a.pkg+'\')">卸载</button>';
     el.appendChild(d);
   });
+}
+function toggleDisable(p,dis){
+  const tip=dis?('启用（恢复） '+p+'？'):('禁用 '+p+'？禁用后应用立即从桌面消失且无法启动，数据保留，可随时点「启用」恢复。');
+  if(!confirm(tip))return;
+  api('/api/disable',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pkg:p,disable:!dis})})
+   .then(r=>r.json()).then(d=>{
+     if(d.error){toast('失败：'+d.error)}
+     else{toast(d.result||'已更新');loadApps()}
+   }).catch(()=>toast('操作失败，请检查连接'));
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 function move(pkg,dir){api('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pkg,dir})}).then(r=>r.json()).then(()=>{toast('已调整');loadApps()})}

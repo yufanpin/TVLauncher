@@ -131,6 +131,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/allapps" && method == "POST" -> handleAllApps(writer, body)
                 path == "/api/weather" -> handleWeather(writer)
                 path == "/api/hidden" && method == "POST" -> handleHidden(writer, body)
+                path == "/api/disable" && method == "POST" -> handleDisable(writer, body)
                 path == "/api/order" && method == "POST" -> handleOrder(writer, body)
                 path == "/api/city" && method == "POST" -> handleCity(writer, body)
                 path == "/api/city/search" -> handleCitySearch(writer, query)
@@ -171,6 +172,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
     private fun handleApps(writer: BufferedWriter) {
         val hidden = ConfigStore.hiddenApps
         val favs = ConfigStore.favorites
+        val disabled = listDisabledPackages()
         // 分组：0=桌面收藏(按收藏顺序) 1=可启动未隐藏 2=可启动已隐藏 3=无启动入口
         fun group(app: AppInfo, launchable: Boolean): Int = when {
             launchable && !hidden.contains(app.packageName) && favs.contains(app.packageName) -> 0
@@ -201,9 +203,57 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             o.put("launchable", launchable)
             o.put("hidden", hidden.contains(app.packageName))
             o.put("favorite", favs.contains(app.packageName))
+            o.put("disabled", disabled.contains(app.packageName))
             arr.put(o)
         }
         respondJson(writer, arr.toString())
+    }
+
+    /** 已被禁用（disable-user）的包名集合；未 root 返回空集 */
+    private fun listDisabledPackages(): Set<String> {
+        if (!RootHelper.isRootAvailable()) return emptySet()
+        return try {
+            RootHelper.runRoot("pm list packages -d")
+                .lineSequence()
+                .filter { it.startsWith("package:") }
+                .map { it.removePrefix("package:").trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    /** 强制禁用 / 恢复应用（pm disable-user 可逆，数据保留）；执行后用 pm list -d 复核真实状态 */
+    private fun handleDisable(writer: BufferedWriter, body: String) {
+        try {
+            val j = JSONObject(body)
+            val pkg = j.optString("pkg", "")
+            val disable = j.optBoolean("disable", true)
+            if (pkg.isEmpty()) {
+                respondJson(writer, "{\"error\":\"缺少包名\"}", 400); return
+            }
+            if (pkg == context.packageName) {
+                respondJson(writer, "{\"error\":\"不能禁用桌面自身\"}", 400); return
+            }
+            if (!RootHelper.isRootAvailable()) {
+                respondJson(writer, "{\"error\":\"设备未 root，无法禁用/启用应用；可改用「隐藏」或「卸载」\"}", 400); return
+            }
+            val cmd = if (disable) "pm disable-user --user 0 $pkg" else "pm enable $pkg"
+            RootHelper.runRoot(cmd)
+            // 不信任命令回显，用禁用清单复核真实状态
+            val nowDisabled = listDisabledPackages().contains(pkg)
+            val ok = if (disable) nowDisabled else !nowDisabled
+            if (ok) {
+                broadcastRefresh()
+                val msg = if (disable) "已禁用 $pkg（数据保留，可随时启用恢复）" else "已启用 $pkg"
+                respondJson(writer, JSONObject().put("result", msg).toString())
+            } else {
+                respondJson(writer, "{\"error\":\"命令已执行但未生效：${pkg}\"}", 500)
+            }
+        } catch (e: Exception) {
+            respondJson(writer, "{\"error\":\"执行失败：${e.message}\"}", 500)
+        }
     }
 
     private fun handleConfig(writer: BufferedWriter) {
@@ -215,6 +265,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         o.put("showSettingsButton", ConfigStore.showSettingsButton)
         o.put("favorites", JSONArray(ConfigStore.favorites))
         o.put("allAppsEnabled", ConfigStore.allAppsEnabled)
+        o.put("selfPkg", context.packageName)
         respondJson(writer, o.toString())
     }
 
