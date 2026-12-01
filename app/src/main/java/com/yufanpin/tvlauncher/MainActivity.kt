@@ -395,7 +395,7 @@ class MainActivity : AppCompatActivity() {
 
     private inner class HorizontalScrollViewCompat(ctx: android.content.Context) : android.widget.HorizontalScrollView(ctx)
 
-    /** 焦点描边层：用 Canvas 直接画闭合圆角矩形，不依赖 Drawable stroke 的边界裁剪 */
+    /** 焦点描边层：尺寸与图标盒绑定，用 Canvas 画闭合圆角矩形，边界完全确定 */
     private inner class FocusBorderView(ctx: Context) : View(ctx) {
         var shown = false
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -405,12 +405,13 @@ class MainActivity : AppCompatActivity() {
         }
         override fun onDraw(canvas: Canvas) {
             if (!shown) return
-            val inset = paint.strokeWidth / 2f + 1f
+            val half = paint.strokeWidth / 2f
             canvas.drawRoundRect(
-                RectF(inset, inset, width - inset, height - inset),
-                dp(44).toFloat(), dp(44).toFloat(), paint
+                RectF(half, half, width - half, height - half),
+                radiusPx, radiusPx, paint
             )
         }
+        private val radiusPx: Float get() = dp(42).toFloat()
     }
 
     private fun roundedBg(color: Int, radius: Int): GradientDrawable =
@@ -551,28 +552,24 @@ class MainActivity : AppCompatActivity() {
             clipToPadding = false
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
-        // 原始视觉：内衬作为 background，焦点时才出现；透明穿透感保持不变
+        // 固定尺寸体系：图标盒、内衬板、描边框全部基于同一组常量，边界完全确定，
+        // 不依赖 MATCH_PARENT 的自适应绘制，从机制上杜绝描边与图标错位/U 型断裂
+        val iconBox = dp(iconSizeDp)          // 图标显示尺寸（固定）
+        val framePad = dp(8)                  // 描边框与图标的间隔
+        val plateSize = iconBox + framePad * 2 // 描边框尺寸（固定）
         val ring = GradientDrawable().apply {
-            cornerRadius = dp(44).toFloat()
+            cornerRadius = dp(42).toFloat()
             setColor(Color.TRANSPARENT)
         }
         val plate = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp + 12), dp(iconSizeDp + 12))
+            layoutParams = LinearLayout.LayoutParams(plateSize, plateSize)
             background = ring
             clipToOutline = false
             clipChildren = false
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(v: View, o: Outline) {
-                    o.setRoundRect(0, 0, v.width, v.height, dp(44).toFloat())
-                }
-            }
         }
         plate.addView(ImageView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-            ).apply {
-                leftMargin = dp(16); rightMargin = dp(16)
-                topMargin = dp(16); bottomMargin = dp(16)
+            layoutParams = FrameLayout.LayoutParams(iconBox, iconBox).apply {
+                gravity = Gravity.CENTER
             }
             scaleType = ImageView.ScaleType.FIT_CENTER
             clipToOutline = false
@@ -580,12 +577,9 @@ class MainActivity : AppCompatActivity() {
             if (d != null) setImageDrawable(d)
             else setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(36)))
         })
-        // 描边层覆盖 plate 完整边界，图标缩进 16dp，二者之间保留内衬间隔，
-        // 白色描边不会与图标白色边缘融合，四边始终清晰闭合
+        // 描边框固定为 plate 尺寸，与图标盒同心，边界由常量确定
         val border = FocusBorderView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = FrameLayout.LayoutParams(plateSize, plateSize)
             isFocusable = false
             isFocusableInTouchMode = false
         }
