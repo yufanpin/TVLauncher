@@ -230,7 +230,7 @@ class MainActivity : AppCompatActivity() {
                 startActivity(i)
             }
             setOnFocusChangeListener { v, hasFocus ->
-                (v.background as? PillDrawable)?.setFill(if (hasFocus) Color.WHITE else Color.argb(76, 255, 255, 255))
+                (v.background as? PillDrawable)?.setFill(if (hasFocus) Color.rgb(0, 200, 60) else Color.argb(76, 255, 255, 255)) // DIAG绿
                 setTextColor(if (hasFocus) Color.rgb(18, 20, 26) else Color.WHITE)
                 v.animate().scaleX(if (hasFocus) 1.08f else 1f).scaleY(if (hasFocus) 1.08f else 1f)
                     .setDuration(140).start()
@@ -398,6 +398,22 @@ class MainActivity : AppCompatActivity() {
             rectangle: android.graphics.Rect,
             immediate: Boolean
         ): Boolean = false
+        // 方向键/翻页键交给焦点系统处理，禁止 HorizontalScrollView 自带的箭头滚动
+        private val blockedKeys = intArrayOf(
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_PAGE_UP, android.view.KeyEvent.KEYCODE_PAGE_DOWN,
+            android.view.KeyEvent.KEYCODE_HOME, android.view.KeyEvent.KEYCODE_END,
+            android.view.KeyEvent.KEYCODE_SPACE
+        )
+        private fun blocked(keyCode: Int) = blockedKeys.contains(keyCode)
+        override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+            if (blocked(keyCode)) return false
+            return super.onKeyDown(keyCode, event)
+        }
+        override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+            if (blocked(keyCode)) return false
+            return super.onKeyUp(keyCode, event)
+        }
     }
 
     private fun roundedBg(color: Int, radius: Int): GradientDrawable =
@@ -560,12 +576,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildAppItem(app: AppInfo): View {
-        val item = LinearLayout(this).apply {
+        val item = object : LinearLayout(this) {
+            // 焦点变化时系统会调用 requestRectangleOnScreen 请求把本视图滚入视野，
+            // 导致整行平移；一律拒绝，滚动只由 scrollItemIntoView 按需执行
+            override fun requestRectangleOnScreen(rectangle: android.graphics.Rect, immediate: Boolean): Boolean = false
+        }.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { rightMargin = dp(22) }
+            ).apply { rightMargin = dp(10) }
             isFocusable = true
             isClickable = true
             clipChildren = false
