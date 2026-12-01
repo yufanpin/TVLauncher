@@ -558,7 +558,6 @@ class MainActivity : AppCompatActivity() {
         }
         val plate = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp + 12), dp(iconSizeDp + 12))
-            setPadding(dp(16), dp(16), dp(16), dp(16))
             background = ring
             clipToOutline = false
             clipChildren = false
@@ -571,22 +570,22 @@ class MainActivity : AppCompatActivity() {
         plate.addView(ImageView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-            )
+            ).apply {
+                leftMargin = dp(16); rightMargin = dp(16)
+                topMargin = dp(16); bottomMargin = dp(16)
+            }
             scaleType = ImageView.ScaleType.FIT_CENTER
             clipToOutline = false
             val d = try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
             if (d != null) setImageDrawable(d)
             else setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(36)))
         })
-        // 描边层覆盖 plate 完整边界（负 margin 抵消 padding），与图标之间保留内衬间隔，
+        // 描边层覆盖 plate 完整边界，图标缩进 16dp，二者之间保留内衬间隔，
         // 白色描边不会与图标白色边缘融合，四边始终清晰闭合
         val border = FocusBorderView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-            ).apply {
-                leftMargin = -dp(16); rightMargin = -dp(16)
-                topMargin = -dp(16); bottomMargin = -dp(16)
-            }
+            )
             isFocusable = false
             isFocusableInTouchMode = false
         }
