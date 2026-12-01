@@ -499,8 +499,8 @@ class MainActivity : AppCompatActivity() {
                 .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
             // 描边放在 foreground，确保始终绘制在图标之上，不会被自适应图标的不透明背景遮住顶部
             ring.setStroke(
-                if (hasFocus) dp(8) else 0,
-                if (hasFocus) Color.RED else Color.TRANSPARENT
+                if (hasFocus) dp(6) else 0,
+                if (hasFocus) Color.WHITE else Color.TRANSPARENT
             )
             plate.invalidate()
             plate.elevation = if (hasFocus) dp(18).toFloat() else 0f
