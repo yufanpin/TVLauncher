@@ -503,8 +503,8 @@ class MainActivity : AppCompatActivity() {
             val dark = border.getDrawable(0) as GradientDrawable
             val white = border.getDrawable(1) as GradientDrawable
             if (hasFocus) {
-                dark.setStroke(dp(8), Color.argb(235, 8, 10, 14))
-                white.setStroke(dp(4), Color.WHITE)
+                dark.setStroke(dp(8), Color.TRANSPARENT) // DIAG
+                white.setStroke(dp(4), Color.RED) // DIAG
             } else {
                 dark.setStroke(0, Color.TRANSPARENT)
                 white.setStroke(0, Color.TRANSPARENT)
