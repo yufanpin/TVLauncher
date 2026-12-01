@@ -74,6 +74,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ConfigStore.init(applicationContext)
+        // 窗口透明底、垫在系统壁纸之上：开机时壁纸会持续显示到本窗口第一帧画出为止。
+        // 否则窗口一出现壁纸就被撤走，第一帧前的默认黑底会露出来（开机壁纸后黑屏一段）
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER,
+            android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
+        )
         setContentView(buildUI())
         requestPermissionsIfNeeded()
         LocalServerService.start(this)
