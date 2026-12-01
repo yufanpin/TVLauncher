@@ -32,7 +32,17 @@ class LauncherApp : Application() {
         Thread {
             try {
                 val bmp = BitmapFactory.decodeResource(resources, R.drawable.wallpaper) ?: return@Thread
-                WallpaperManager.getInstance(this).setBitmap(bmp)
+                val wm = WallpaperManager.getInstance(this)
+                // 显式给出裁剪区与壁纸表面尺寸（API 24+），确保系统壁纸按 1:1 渲染，
+                // 与桌面内绘制的背景完全一致，开机过渡无缝
+                wm.setBitmap(
+                    bmp,
+                    android.graphics.Rect(0, 0, bmp.width, bmp.height),
+                    true,
+                    WallpaperManager.FLAG_SYSTEM,
+                    bmp.width,
+                    bmp.height
+                )
                 bmp.recycle()
                 ConfigStore.systemWallpaperSynced = true
             } catch (_: Exception) {}
