@@ -2,10 +2,14 @@ package com.yufanpin.tvlauncher
 
 import android.Manifest
 import android.app.Dialog
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -391,6 +395,24 @@ class MainActivity : AppCompatActivity() {
 
     private inner class HorizontalScrollViewCompat(ctx: android.content.Context) : android.widget.HorizontalScrollView(ctx)
 
+    /** 焦点描边层：用 Canvas 直接画闭合圆角矩形，不依赖 Drawable stroke 的边界裁剪 */
+    private inner class FocusBorderView(ctx: Context) : View(ctx) {
+        var shown = false
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.WHITE
+            strokeWidth = dp(4).toFloat()
+        }
+        override fun onDraw(canvas: Canvas) {
+            if (!shown) return
+            val inset = paint.strokeWidth / 2f + 1f
+            canvas.drawRoundRect(
+                RectF(inset, inset, width - inset, height - inset),
+                dp(42).toFloat(), dp(42).toFloat(), paint
+            )
+        }
+    }
+
     private fun roundedBg(color: Int, radius: Int): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius.toFloat() }
 
@@ -491,7 +513,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 统一的焦点视觉：白环 + 深色内衬 + 轻微放大上浮 */
-    private fun applyFocusEffect(item: View, ring: GradientDrawable, border: GradientDrawable, plate: FrameLayout, name: TextView?, memoryPkg: String?) {
+    private fun applyFocusEffect(item: View, ring: GradientDrawable, border: FocusBorderView, plate: FrameLayout, name: TextView?, memoryPkg: String?) {
         item.setOnFocusChangeListener { v, hasFocus ->
             val scale = if (hasFocus) 1.06f else 1f
             v.animate().scaleX(scale).scaleY(scale)
@@ -499,11 +521,9 @@ class MainActivity : AppCompatActivity() {
                 .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
             // 内衬逻辑保持原样：焦点时出现，非焦点透明
             ring.setColor(if (hasFocus) Color.argb(210, 10, 12, 16) else Color.TRANSPARENT)
-            // 描边独立放在 foreground（图标上层），避免被不透明图标遮住导致 U 型断裂
-            border.setStroke(
-                if (hasFocus) dp(6) else 0,
-                if (hasFocus) Color.WHITE else Color.TRANSPARENT
-            )
+            // 描边由独立 View 用 Canvas 绘制，完整闭合
+            border.shown = hasFocus
+            border.invalidate()
             plate.invalidate()
             plate.elevation = if (hasFocus) dp(18).toFloat() else 0f
             name?.setTextColor(if (hasFocus) Color.WHITE else Color.argb(225, 232, 236, 244))
@@ -535,19 +555,11 @@ class MainActivity : AppCompatActivity() {
         val ring = GradientDrawable().apply {
             cornerRadius = dp(44).toFloat()
             setColor(Color.TRANSPARENT)
-            setStroke(0, Color.TRANSPARENT)
-        }
-        // 描边单独一层 foreground，绘制在图标之上，只负责白色边框，四边闭合
-        val border = GradientDrawable().apply {
-            cornerRadius = dp(44).toFloat()
-            setColor(Color.TRANSPARENT)
-            setStroke(0, Color.TRANSPARENT)
         }
         val plate = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(iconSizeDp + 12), dp(iconSizeDp + 12))
             setPadding(dp(16), dp(16), dp(16), dp(16))
             background = ring
-            foreground = border
             clipToOutline = false
             clipChildren = false
             outlineProvider = object : ViewOutlineProvider() {
@@ -566,6 +578,15 @@ class MainActivity : AppCompatActivity() {
             if (d != null) setImageDrawable(d)
             else setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(36)))
         })
+        // 描边层叠加在图标之上，Canvas 绘制闭合圆角矩形，不会被图标截断
+        val border = FocusBorderView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            isFocusable = false
+            isFocusableInTouchMode = false
+        }
+        plate.addView(border)
         val name = TextView(this).apply {
             text = app.label
             textSize = labelSizeSp
