@@ -501,7 +501,7 @@ class MainActivity : AppCompatActivity() {
             ring.setColor(if (hasFocus) Color.argb(210, 10, 12, 16) else Color.TRANSPARENT)
             // 描边独立放在 foreground（图标上层），避免被不透明图标遮住导致 U 型断裂
             border.setStroke(
-                if (hasFocus) dp(4) else 0,
+                if (hasFocus) dp(6) else 0,
                 if (hasFocus) Color.WHITE else Color.TRANSPARENT
             )
             plate.invalidate()
