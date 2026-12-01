@@ -217,10 +217,10 @@ class MainActivity : AppCompatActivity() {
             textSize = 19f
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
-            // 圆角用超大值强制渲染为标准胶囊（药丸）形，不随高度变化走样；
-            // 焦点态只变色不加描边——setStroke 会让 GradientDrawable 重建路径压小圆角，
-            // 药丸会变成小圆角方块，且白描边叠在白底上本就不可见
-            background = roundedBg(Color.argb(76, 255, 255, 255), 999)
+            // 药丸背景自绘胶囊形；关闭系统默认焦点高亮（小圆角矩形），
+            // 否则遥控器一聚焦，系统会在药丸上叠加一个方框形高亮
+            background = PillDrawable(Color.argb(76, 255, 255, 255))
+            if (android.os.Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false)
             setPadding(dp(26), dp(9), dp(26), dp(9))
             isFocusable = true
             isClickable = true
@@ -230,8 +230,7 @@ class MainActivity : AppCompatActivity() {
                 startActivity(i)
             }
             setOnFocusChangeListener { v, hasFocus ->
-                val bg = v.background as? GradientDrawable
-                bg?.setColor(if (hasFocus) Color.WHITE else Color.argb(76, 255, 255, 255))
+                (v.background as? PillDrawable)?.setFill(if (hasFocus) Color.WHITE else Color.argb(76, 255, 255, 255))
                 setTextColor(if (hasFocus) Color.rgb(18, 20, 26) else Color.WHITE)
                 v.animate().scaleX(if (hasFocus) 1.08f else 1f).scaleY(if (hasFocus) 1.08f else 1f)
                     .setDuration(140).start()
@@ -403,6 +402,23 @@ class MainActivity : AppCompatActivity() {
 
     private fun roundedBg(color: Int, radius: Int): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius.toFloat() }
+
+    /** 标准胶囊（药丸）形背景：绘制半径恒取高度一半，任何尺寸下都是标准胶囊形 */
+    private class PillDrawable(fillColor: Int) : android.graphics.drawable.Drawable() {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
+        fun setFill(color: Int) { paint.color = color; invalidateSelf() }
+        override fun draw(canvas: android.graphics.Canvas) {
+            val b = bounds
+            if (b.isEmpty) return
+            val r = minOf(b.width(), b.height()) / 2f
+            canvas.drawRoundRect(
+                b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), r, r, paint
+            )
+        }
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(cf: android.graphics.ColorFilter?) { paint.colorFilter = cf }
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
