@@ -503,8 +503,8 @@ class MainActivity : AppCompatActivity() {
             val dark = border.getDrawable(0) as GradientDrawable
             val white = border.getDrawable(1) as GradientDrawable
             if (hasFocus) {
-                dark.setStroke(dp(8), Color.TRANSPARENT) // DIAG
-                white.setStroke(dp(4), Color.RED) // DIAG
+                dark.setStroke(dp(8), Color.argb(235, 8, 10, 14))
+                white.setStroke(dp(4), Color.WHITE)
             } else {
                 dark.setStroke(0, Color.TRANSPARENT)
                 white.setStroke(0, Color.TRANSPARENT)
@@ -535,7 +535,10 @@ class MainActivity : AppCompatActivity() {
             isClickable = true
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            // 上下内边距必须足够大：焦点时 item 会放大 1.06 并上移 4dp，
+            // 焦点框会被抬到 item 布局边界之外，而滚动容器会裁掉边界外的绘制，
+            // 表现为焦点框顶边整条消失。18dp/16dp 可保证变换后的框完整留在边界内
+            setPadding(dp(10), dp(18), dp(10), dp(16))
         }
         // 固定尺寸体系：图标盒、内衬板、描边框全部基于同一组常量，边界完全确定，
         // 不依赖 MATCH_PARENT 的自适应绘制，从机制上杜绝描边与图标错位/U 型断裂
@@ -853,9 +856,17 @@ class MainActivity : AppCompatActivity() {
 
     /** 让获得焦点的图标滚动到可视区域中间 */
     private fun scrollItemIntoView(v: View) {
-        if (!::appsScroll.isInitialized) return
-        val target = v.left + v.width / 2 - appsScroll.width / 2
-        appsScroll.smoothScrollTo(target.coerceAtLeast(0), 0)
+        if (!::appsScroll.isInitialized || !::appsContainer.isInitialized) return
+        // 仅当焦点图标超出可视区域时才滚动补足，不做居中滚动，
+        // 避免每次切换焦点都让整行应用跟着平移
+        val visLeft = v.left - appsScroll.scrollX
+        val visRight = visLeft + v.width
+        val maxScroll = maxOf(0, appsContainer.width - appsScroll.width)
+        if (visLeft < 0) {
+            appsScroll.smoothScrollTo(maxOf(0, v.left - dp(24)), 0)
+        } else if (visRight > appsScroll.width) {
+            appsScroll.smoothScrollTo((v.right + dp(24) - appsScroll.width).coerceIn(0, maxScroll), 0)
+        }
     }
 
     private fun generatePairCodeIfNeeded() {
