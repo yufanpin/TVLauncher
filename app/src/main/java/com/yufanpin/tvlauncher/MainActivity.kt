@@ -500,7 +500,7 @@ class MainActivity : AppCompatActivity() {
             // 内衬逻辑保持原样：焦点时出现，非焦点透明
             ring.setColor(if (hasFocus) Color.argb(210, 10, 12, 16) else Color.TRANSPARENT)
             // 描边作为 foreground，系统保证绘制在内容之上，完整闭合
-            border.setStroke(if (hasFocus) dp(4) else 0, if (hasFocus) Color.WHITE else Color.TRANSPARENT)
+            border.setStroke(if (hasFocus) dp(6) else 0, if (hasFocus) Color.RED else Color.TRANSPARENT)
             plate.invalidate()
             // 去掉 elevation，避免硬件加速下离屏 outline 裁剪掉描边顶部
             name?.setTextColor(if (hasFocus) Color.WHITE else Color.argb(225, 232, 236, 244))
