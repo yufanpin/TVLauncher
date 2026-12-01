@@ -491,13 +491,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 统一的焦点视觉：白环 + 深色内衬 + 轻微放大上浮 */
-    private fun applyFocusEffect(item: View, ring: GradientDrawable, plate: FrameLayout, name: TextView?, memoryPkg: String?) {
+    private fun applyFocusEffect(item: View, ring: GradientDrawable, plateBg: GradientDrawable, plate: FrameLayout, name: TextView?, memoryPkg: String?) {
         item.setOnFocusChangeListener { v, hasFocus ->
             val scale = if (hasFocus) 1.06f else 1f
             v.animate().scaleX(scale).scaleY(scale)
                 .translationY(if (hasFocus) -dp(4).toFloat() else 0f)
                 .setDuration(150).setInterpolator(DecelerateInterpolator()).start()
-            // 描边放在 foreground，确保始终绘制在图标之上，不会被自适应图标的不透明背景遮住顶部
+            // 内衬只在焦点时出现，非焦点完全透明，保持桌面干净
+            plateBg.setColor(if (hasFocus) Color.argb(210, 10, 12, 16) else Color.TRANSPARENT)
+            // 描边放在 foreground，绘制在图标之上，四边闭合连贯
             ring.setStroke(
                 if (hasFocus) dp(6) else 0,
                 if (hasFocus) Color.WHITE else Color.TRANSPARENT
@@ -529,11 +531,10 @@ class MainActivity : AppCompatActivity() {
             clipToPadding = false
             setPadding(dp(10), dp(6), dp(10), dp(6))
         }
-        // 深色内衬作为 background（在图标下层），白色描边作为 foreground（在图标上层）
-        // 这样描边不会被自适应图标的不透明背景遮挡，四边闭合连贯
+        // 内衬默认透明，只在焦点时出现；描边放 foreground，绘制在图标之上
         val plateBg = GradientDrawable().apply {
             cornerRadius = dp(44).toFloat()
-            setColor(Color.argb(210, 10, 12, 16))
+            setColor(Color.TRANSPARENT)
         }
         val ring = GradientDrawable().apply {
             cornerRadius = dp(44).toFloat()
@@ -580,7 +581,7 @@ class MainActivity : AppCompatActivity() {
         ).apply { topMargin = dp(9) }
         item.addView(plate)
         item.addView(name)
-        applyFocusEffect(item, ring, plate, name, app.packageName)
+        applyFocusEffect(item, ring, plateBg, plate, name, app.packageName)
         item.setOnKeyListener { _, keyCode, event ->
             if (event.action == KeyEvent.ACTION_DOWN) {
                 when (keyCode) {
