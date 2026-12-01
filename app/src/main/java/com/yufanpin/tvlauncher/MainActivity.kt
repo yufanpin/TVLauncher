@@ -408,7 +408,7 @@ class MainActivity : AppCompatActivity() {
             val inset = paint.strokeWidth / 2f + 1f
             canvas.drawRoundRect(
                 RectF(inset, inset, width - inset, height - inset),
-                dp(42).toFloat(), dp(42).toFloat(), paint
+                dp(44).toFloat(), dp(44).toFloat(), paint
             )
         }
     }
@@ -578,11 +578,15 @@ class MainActivity : AppCompatActivity() {
             if (d != null) setImageDrawable(d)
             else setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(36)))
         })
-        // 描边层叠加在图标之上，Canvas 绘制闭合圆角矩形，不会被图标截断
+        // 描边层覆盖 plate 完整边界（负 margin 抵消 padding），与图标之间保留内衬间隔，
+        // 白色描边不会与图标白色边缘融合，四边始终清晰闭合
         val border = FocusBorderView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-            )
+            ).apply {
+                leftMargin = -dp(16); rightMargin = -dp(16)
+                topMargin = -dp(16); bottomMargin = -dp(16)
+            }
             isFocusable = false
             isFocusableInTouchMode = false
         }
