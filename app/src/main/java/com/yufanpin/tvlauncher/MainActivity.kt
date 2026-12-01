@@ -57,6 +57,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ipText: TextView
     private lateinit var infoRow: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
+    /** 应用列表加载序号：后台加载完成后若已有更新的一次，丢弃旧结果 */
+    private var loadSeq = 0
     private val clockRunnable = object : Runnable {
         override fun run() {
             val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
@@ -515,13 +517,45 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadApps() {
         val lastFocused = ConfigStore.lastFocusedPkg
+        val hidden = ConfigStore.hiddenApps
+        val favs = ConfigStore.favorites
+        // 枚举应用（65 个包、逐个查启动入口）与加载图标都是跨进程 IPC，
+        // 放到后台线程执行，避免冷启动时阻塞 UI 线程、把首帧拖后好几秒
+        val seq = ++loadSeq
+        Thread {
+            val launchable = try {
+                AppRepository.listApps(this).filter { it.packageName !in hidden }
+            } catch (_: Exception) {
+                emptyList()
+            }
+            var shown = favs.mapNotNull { pkg -> launchable.firstOrNull { it.packageName == pkg } }
+            val mustWriteBack = shown.isEmpty()
+            if (shown.isEmpty()) shown = launchable.take(5)
+            val icons = HashMap<String, android.graphics.drawable.Drawable?>()
+            shown.forEach { a ->
+                icons[a.packageName] = try { packageManager.getApplicationIcon(a.packageName) } catch (_: Exception) { null }
+            }
+            handler.post {
+                if (seq != loadSeq) return@post  // 已有更新的一次加载，丢弃本次结果
+                if (mustWriteBack && shown.isNotEmpty()) {
+                    ConfigStore.favorites = shown.map { it.packageName }
+                }
+                renderAppsRow(shown, icons, lastFocused)
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** 在 UI 线程渲染桌面应用行（数据与图标已由后台线程准备好） */
+    private fun renderAppsRow(
+        shown: List<AppInfo>,
+        icons: Map<String, android.graphics.drawable.Drawable?>,
+        lastFocused: String?
+    ) {
         appsContainer.removeAllViews()
         appItems.clear()
         appViews.clear()
         if (appsDialog?.isShowing == true) appsDialog?.dismiss()
-        val hidden = ConfigStore.hiddenApps
-        val launchable = AppRepository.listApps(this).filter { it.packageName !in hidden }
-        if (launchable.isEmpty()) {
+        if (shown.isEmpty()) {
             appsContainer.addView(TextView(this).apply {
                 text = "暂无应用"
                 setTextColor(Color.WHITE)
@@ -529,16 +563,8 @@ class MainActivity : AppCompatActivity() {
             })
             return
         }
-        // 桌面只显示后台选定的 5 个应用；首次使用或收藏全部失效时自动取前 5 个并写回配置
-        var shown = ConfigStore.favorites.mapNotNull { pkg ->
-            launchable.firstOrNull { it.packageName == pkg }
-        }
-        if (shown.isEmpty()) {
-            shown = launchable.take(5)
-            ConfigStore.favorites = shown.map { it.packageName }
-        }
         for (app in shown) {
-            val item = buildAppItem(app)
+            val item = buildAppItem(app, icons[app.packageName])
             appsContainer.addView(item)
             appItems.add(item)
             appViews[app.packageName] = item
@@ -586,7 +612,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildAppItem(app: AppInfo): View {
+    private fun buildAppItem(app: AppInfo, icon: android.graphics.drawable.Drawable? = null): View {
         val item = object : LinearLayout(this) {
             // 焦点变化时系统会调用 requestRectangleOnScreen 请求把本视图滚入视野，
             // 导致整行平移；一律拒绝，滚动只由 scrollItemIntoView 按需执行
@@ -640,7 +666,8 @@ class MainActivity : AppCompatActivity() {
             }
             scaleType = ImageView.ScaleType.FIT_CENTER
             clipToOutline = false
-            val d = try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
+            // 图标优先用后台线程预取的实例，避免在 UI 线程做跨进程调用
+            val d = icon ?: try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
             if (d != null) setImageDrawable(d)
             else setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(36)))
         })
