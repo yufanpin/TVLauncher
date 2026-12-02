@@ -61,6 +61,8 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     /** 应用列表加载序号：后台加载完成后若已有更新的一次，丢弃旧结果 */
     private var loadSeq = 0
+    /** 启动打点：首个 post 执行时刻（仅用于日志观测） */
+    private var tPostMark = 0L
     /** 当前桌面行已渲染的包名（避免快速路径与完整路径重复重建） */
     private var currentRowPkgs: List<String> = emptyList()
     private val clockRunnable = object : Runnable {
@@ -79,7 +81,9 @@ class MainActivity : AppCompatActivity() {
     private var hasWeatherData = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val tOnCreate = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
+        android.util.Log.d("TVL", "onCreate begin")
         ConfigStore.init(applicationContext)
         // 开机无缝：主题 windowBackground 已是壁纸（决定系统启动窗口的样子），
         // 这里再声明 FLAG_SHOW_WALLPAPER 让窗口 surface 出现前系统壁纸也继续垫底
@@ -88,9 +92,12 @@ class MainActivity : AppCompatActivity() {
             android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
         )
         setContentView(buildUI())
+        android.util.Log.d("TVL", "buildUI done +${android.os.SystemClock.uptimeMillis() - tOnCreate}ms")
         // 耗时初始化（枚举应用、加载图标、天气、起服务）全部挪到首帧之后执行，
         // 缩短「窗口已出现、内容还没画出」的空窗期，开机不再黑屏一段
         window.decorView.post {
+            tPostMark = android.os.SystemClock.uptimeMillis()
+            android.util.Log.d("TVL", "post start +${tPostMark - tOnCreate}ms")
             requestPermissionsIfNeeded()
             LocalServerService.start(this)
             clockRunnable.run()
@@ -600,7 +607,9 @@ class MainActivity : AppCompatActivity() {
                     // 应用被卸载或不可查询，跳过，交给下面的全量路径兜底
                 }
             }
+            android.util.Log.d("TVL", "fast path resolved ${quick.size} apps +${android.os.SystemClock.uptimeMillis() - tPostMark}ms")
             if (quick.isNotEmpty()) renderAppsRow(quick, icons, lastFocused)
+            android.util.Log.d("TVL", "row rendered +${android.os.SystemClock.uptimeMillis() - tPostMark}ms")
         }
 
         // ── 完整路径（后台）──
@@ -628,6 +637,7 @@ class MainActivity : AppCompatActivity() {
                     ConfigStore.favorites = shown.map { it.packageName }
                 }
                 // 与快速路径渲染结果相同则不重建
+                android.util.Log.d("TVL", "full enum done +${android.os.SystemClock.uptimeMillis() - tPostMark}ms (icons ${shown.size})")
                 if (shown.map { it.packageName } != currentRowPkgs) {
                     renderAppsRow(shown, icons, lastFocused)
                 }
