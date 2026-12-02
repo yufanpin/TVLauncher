@@ -61,6 +61,8 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     /** 应用列表加载序号：后台加载完成后若已有更新的一次，丢弃旧结果 */
     private var loadSeq = 0
+    /** 当前桌面行已渲染的包名（避免快速路径与完整路径重复重建） */
+    private var currentRowPkgs: List<String> = emptyList()
     private val clockRunnable = object : Runnable {
         override fun run() {
             val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
@@ -186,18 +188,16 @@ class MainActivity : AppCompatActivity() {
             screenHdp >= 620 -> { iconSizeDp = 148; labelSizeSp = 19f }
             else -> { iconSizeDp = 124; labelSizeSp = 17f }
         }
-        val root = FrameLayout(this).apply { setBackgroundColor(Color.rgb(12, 13, 17)) }
-
-        // 壁纸
-        val wallpaper = ImageView(this).apply {
+        // 根布局保持透明：壁纸由窗口背景（主题 windowBackground）提供，
+        // 不再在本层解码第二份 1920×1080 位图，省一次 UI 线程解码与一层 alpha 合成
+        val root = FrameLayout(this)
+        root.addView(View(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setImageResource(R.drawable.wallpaper)
-            alpha = 0.92f
-        }
-        root.addView(wallpaper)
+            // 约 8% 黑色遮罩，复现原先壁纸 0.92 alpha 的观感（像素差 ≤1/255，肉眼无差）
+            setBackgroundColor(Color.argb(20, 0, 0, 0))
+        })
 
         // 内容层
         val content = LinearLayout(this).apply {
@@ -577,10 +577,37 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadApps() {
         val lastFocused = ConfigStore.lastFocusedPkg
+        // ── 快速路径 ──
+        // 桌面行只需要收藏的 5 个应用。直接按包名解析（每个 1~2 次 IPC），
+        // 不必等全量枚举（65 个包 × 查启动入口），首帧后几十毫秒就能把图标画出来。
+        val favPkgs = ConfigStore.favorites.take(5)
+        if (favPkgs.isNotEmpty()) {
+            val pm = packageManager
+            val quick = ArrayList<AppInfo>(favPkgs.size)
+            val icons = HashMap<String, android.graphics.drawable.Drawable?>()
+            for (pkg in favPkgs) {
+                try {
+                    val ai = pm.getApplicationInfo(pkg, 0)
+                    quick.add(
+                        AppInfo(
+                            pkg,
+                            pm.getApplicationLabel(ai).toString(),
+                            ai.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+                        )
+                    )
+                    icons[pkg] = try { pm.getApplicationIcon(pkg) } catch (_: Exception) { null }
+                } catch (_: Exception) {
+                    // 应用被卸载或不可查询，跳过，交给下面的全量路径兜底
+                }
+            }
+            if (quick.isNotEmpty()) renderAppsRow(quick, icons, lastFocused)
+        }
+
+        // ── 完整路径（后台）──
+        // 全量枚举用于：校验收藏是否仍可启动、收藏全部失效时兜底取前 5、为「全部应用」面板预热。
+        // 结果与当前已渲染的行一致时不再重建，避免无意义的二次渲染与焦点抖动。
         val hidden = ConfigStore.hiddenApps
         val favs = ConfigStore.favorites
-        // 枚举应用（65 个包、逐个查启动入口）与加载图标都是跨进程 IPC，
-        // 放到后台线程执行，避免冷启动时阻塞 UI 线程、把首帧拖后好几秒
         val seq = ++loadSeq
         Thread {
             val launchable = try {
@@ -600,7 +627,10 @@ class MainActivity : AppCompatActivity() {
                 if (mustWriteBack && shown.isNotEmpty()) {
                     ConfigStore.favorites = shown.map { it.packageName }
                 }
-                renderAppsRow(shown, icons, lastFocused)
+                // 与快速路径渲染结果相同则不重建
+                if (shown.map { it.packageName } != currentRowPkgs) {
+                    renderAppsRow(shown, icons, lastFocused)
+                }
             }
         }.apply { isDaemon = true }.start()
     }
@@ -611,6 +641,7 @@ class MainActivity : AppCompatActivity() {
         icons: Map<String, android.graphics.drawable.Drawable?>,
         lastFocused: String?
     ) {
+        currentRowPkgs = shown.map { it.packageName }
         appsContainer.removeAllViews()
         appItems.clear()
         appViews.clear()
