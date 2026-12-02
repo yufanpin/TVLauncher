@@ -25,7 +25,9 @@ data class DailyWeather(
 
 data class WeatherBundle(
     val current: Weather,
-    val daily: List<DailyWeather>
+    val daily: List<DailyWeather>,
+    /** 本次请求是否成功；false 表示网络不可达或服务异常，调用方据此决定重试节奏 */
+    val success: Boolean = true
 )
 
 object WeatherRepository {
@@ -53,7 +55,7 @@ object WeatherRepository {
             val weather = Weather("$temp°C", describe(wcode), city)
             WeatherBundle(weather, parseDaily(data.optJSONObject("daily")))
         } catch (e: Exception) {
-            WeatherBundle(Weather("--°C", "天气暂不可用", city), emptyList())
+            WeatherBundle(Weather("--°C", "天气暂不可用", city), emptyList(), success = false)
         }
     }
 

@@ -9,6 +9,7 @@ import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -67,11 +68,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private val weatherRunnable = object : Runnable {
-        override fun run() {
-            loadWeather()
-            handler.postDelayed(this, 180_000)
-        }
+        override fun run() { loadWeather() }
     }
+    /** 天气连续失败次数，用于退避重试 */
+    private var weatherRetry = 0
+    /** 是否已经拿到过天气数据（决定是否显示"获取中"占位，避免每次刷新都闪一下） */
+    private var hasWeatherData = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,6 +96,7 @@ class MainActivity : AppCompatActivity() {
             showLocalIp()
             RefreshBus.setListener { handler.post { loadApps(); applyAdminInfoVisibility() } }
             RefreshBus.setWeatherListener { handler.post { loadWeather() } }
+            watchNetwork()
             weatherRunnable.run()
             applyAdminInfoVisibility()
         }
@@ -459,15 +462,73 @@ class MainActivity : AppCompatActivity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun loadWeather() {
-        weatherTemp.text = "--°C"
-        weatherDesc.text = "获取中…"
+        // 开机瞬间网络往往还没就绪（WiFi 未关联 / DHCP 未拿到 IP / DNS 未生效），
+        // 此时直接发请求必然失败，必须先判断网络可用性，失败后快速退避重试，
+        // 网络一旦可用（NetworkCallback）立即刷新，而不是干等 3 分钟的固定周期
+        if (!isNetworkAvailable()) {
+            if (!hasWeatherData) {
+                weatherTemp.text = "--°C"
+                weatherDesc.text = "等待网络…"
+            }
+            scheduleWeather(20_000L)
+            return
+        }
+        if (!hasWeatherData) {
+            weatherTemp.text = "--°C"
+            weatherDesc.text = "获取中…"
+        }
         lifecycleScope.launch {
             val bundle = WeatherRepository.fetchBundle()
-            weatherTemp.text = bundle.current.temperature
-            weatherDesc.text = bundle.current.description
-            weatherCity.text = bundle.current.city
-            renderForecast(bundle.daily)
+            if (bundle.success) {
+                weatherRetry = 0
+                hasWeatherData = true
+                weatherTemp.text = bundle.current.temperature
+                weatherDesc.text = bundle.current.description
+                weatherCity.text = bundle.current.city
+                renderForecast(bundle.daily)
+                scheduleWeather(180_000L)
+            } else {
+                weatherRetry = (weatherRetry + 1).coerceAtMost(5)
+                val delay = (20_000L shl (weatherRetry - 1)).coerceAtMost(180_000L)
+                if (!hasWeatherData) {
+                    weatherTemp.text = "--°C"
+                    weatherDesc.text = "天气暂不可用"
+                }
+                scheduleWeather(delay)
+            }
         }
+    }
+
+    /** 下一次天气刷新安排（毫秒） */
+    private fun scheduleWeather(delayMs: Long) {
+        handler.removeCallbacks(weatherRunnable)
+        handler.postDelayed(weatherRunnable, delayMs)
+    }
+
+    /** 当前是否有可用的网络（只判断链路可用，不要求已通过联网校验） */
+    private fun isNetworkAvailable(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** 监听网络恢复：网络一可用就立刻拉一次天气，不必等退避计时器 */
+    private fun watchNetwork() {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+        try {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    handler.post {
+                        if (!hasWeatherData || weatherRetry > 0) loadWeather()
+                    }
+                }
+            })
+        } catch (_: Exception) {}
     }
 
     /** 5 天预报：星期 / 日期 / 天气 / 最高最低温 */
