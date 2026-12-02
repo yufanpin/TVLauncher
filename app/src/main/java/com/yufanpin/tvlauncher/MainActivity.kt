@@ -3,6 +3,7 @@ package com.yufanpin.tvlauncher
 import android.Manifest
 import android.app.Dialog
 import android.content.Intent
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Outline
