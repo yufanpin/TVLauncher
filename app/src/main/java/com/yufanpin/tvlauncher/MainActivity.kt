@@ -497,21 +497,42 @@ class MainActivity : AppCompatActivity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun loadWeather() {
-        // ── 秒显缓存 ──
-        // 开机时网络还没就绪，先同步渲染上一次成功获取的天气快照，
-        // 用户一进桌面就能看到天气，而不是对着"获取中/暂不可用"干等
-        if (!hasWeatherData) {
-            WeatherRepository.loadCached()?.let { cached ->
+        // ── 缓存策略 ──
+        // <12h：秒显缓存并后台刷新；>1天且有网：不显示旧缓存，等新数据；
+        // >1天且没网：显示缓存中日期匹配的条目并标注"仅供参考"。
+        val cached = WeatherRepository.loadCached()
+        val ageMs = if (cached != null && cached.cachedAt > 0)
+            System.currentTimeMillis() - cached.cachedAt else Long.MAX_VALUE
+        val fresh = ageMs < 12 * 60 * 60 * 1000L
+        val networkOk = isNetworkAvailable()
+        var shownFromCache = false
+
+        if (!hasWeatherData && cached != null && (fresh || !networkOk)) {
+            val upcoming = WeatherRepository.upcomingFrom(cached)
+            if (upcoming.isNotEmpty()) {
                 weatherTemp.text = cached.current.temperature
-                weatherDesc.text = cached.current.description
+                val days = (ageMs / (24 * 60 * 60 * 1000L)).toInt()
+                weatherDesc.text = if (fresh) cached.current.description
+                    else "${cached.current.description} · ${days}天前数据，仅供参考"
                 weatherCity.text = cached.current.city
-                renderForecast(cached.daily)
+                renderForecast(upcoming)
                 hasWeatherData = true
+                shownFromCache = true
             }
         }
-        // ── 异步刷新 ──
-        // 网络不可用时保留缓存显示，稍后重试，不把已有的天气抹掉
-        if (!isNetworkAvailable()) {
+
+        // 旧缓存 + 有网：主动清掉占位，让用户明确看到"获取中"而不是误导性旧数据
+        if (!shownFromCache && !hasWeatherData && !fresh && networkOk) {
+            weatherTemp.text = "--°C"
+            weatherDesc.text = "获取中…"
+        }
+
+        // 没网时不再发请求，保留上面的显示（秒显缓存或无数据），稍后重试
+        if (!networkOk) {
+            if (!hasWeatherData) {
+                weatherTemp.text = "--°C"
+                weatherDesc.text = "等待网络…"
+            }
             scheduleWeather(20_000L)
             return
         }
@@ -528,19 +549,17 @@ class MainActivity : AppCompatActivity() {
                 weatherTemp.text = bundle.current.temperature
                 weatherDesc.text = bundle.current.description
                 weatherCity.text = bundle.current.city
-                renderForecast(bundle.daily)
+                renderForecast(bundle.daily.take(5))
                 scheduleWeather(180_000L)
             } else {
                 weatherRetry = (weatherRetry + 1).coerceAtMost(5)
-                // 指数退避 10s → 20s → 40s → 60s → 60s。
-                // 上限压在 60 秒：开机时网络“看似可用但外网未通”导致的失败，
-                // 最迟 1 分钟内自动恢复，避免用户对着“天气暂不可用”等 3 分钟
+                // 指数退避 10s → 20s → 40s → 60s → 60s，最迟 1 分钟恢复
                 val delay = (10_000L shl (weatherRetry - 1)).coerceAtMost(60_000L)
                 if (!hasWeatherData) {
                     weatherTemp.text = "--°C"
                     weatherDesc.text = "天气暂不可用"
                 }
-                // 有缓存时保留上次数据，不显示错误文案，用户感知不到失败
+                // 有缓存时保留上次数据，不显示错误文案
                 scheduleWeather(delay)
             }
         }

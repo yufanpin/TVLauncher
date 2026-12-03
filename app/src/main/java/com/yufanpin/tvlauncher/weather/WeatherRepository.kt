@@ -14,8 +14,9 @@ data class Weather(
     val city: String
 )
 
-/** 单日预报：日期、星期、天气描述、最高/最低温 */
+/** 单日预报：date 为完整日期 yyyy-MM-dd（用于按日期匹配缓存），其余为展示字段 */
 data class DailyWeather(
+    val date: String,
     val dateLabel: String,
     val weekday: String,
     val description: String,
@@ -27,7 +28,9 @@ data class WeatherBundle(
     val current: Weather,
     val daily: List<DailyWeather>,
     /** 本次请求是否成功；false 表示网络不可达或服务异常，调用方据此决定重试节奏 */
-    val success: Boolean = true
+    val success: Boolean = true,
+    /** 数据获取的纪元毫秒（仅缓存快照有值），用于判断缓存年龄 */
+    val cachedAt: Long = 0L
 )
 
 object WeatherRepository {
@@ -50,6 +53,21 @@ object WeatherRepository {
         null
     }
 
+    /**
+     * 从 15 天缓存中取出「今天及未来」的条目，并重新计算星期标签。
+     * 一周不开机后，缓存里原本的第 8 天恰好是今天——按日期匹配即可正确显示，
+     * 不会让日期与星期错位。找不到匹配条目时返回空列表。
+     */
+    fun upcomingFrom(cache: WeatherBundle, limit: Int = 5): List<DailyWeather> {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        return cache.daily
+            .filter { it.date >= today }   // yyyy-MM-dd 字典序即时间序
+            .take(limit)
+            .mapIndexed { i, d ->
+                d.copy(weekday = if (i == 0) "今天" else weekdayOf(d.date, i))
+            }
+    }
+
     fun saveCached(bundle: WeatherBundle) {
         if (!bundle.success) return
         try {
@@ -61,6 +79,7 @@ object WeatherRepository {
                 put("daily", JSONArray().apply {
                     bundle.daily.forEach { d ->
                         put(JSONObject().apply {
+                            put("date", d.date)
                             put("label", d.dateLabel); put("weekday", d.weekday)
                             put("desc", d.description); put("max", d.max); put("min", d.min)
                         })
@@ -78,8 +97,10 @@ object WeatherRepository {
         if (dailyArray != null) {
             for (i in 0 until dailyArray.length()) {
                 val d = dailyArray.optJSONObject(i) ?: continue
+                val date = d.optString("date")
+                if (date.isBlank()) continue
                 daily.add(DailyWeather(
-                    d.optString("label"), d.optString("weekday"), d.optString("desc"),
+                    date, d.optString("label"), d.optString("weekday"), d.optString("desc"),
                     d.optInt("max"), d.optInt("min")
                 ))
             }
@@ -87,7 +108,8 @@ object WeatherRepository {
         return WeatherBundle(
             Weather(o.optString("temp"), o.optString("desc"), o.optString("city")),
             daily,
-            success = true
+            success = true,
+            cachedAt = o.optLong("time", 0L)
         )
     }
 
@@ -99,7 +121,7 @@ object WeatherRepository {
             val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
                 "&current=temperature_2m,weather_code" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
-                "&forecast_days=5&timezone=auto"
+                "&forecast_days=15&timezone=auto"
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.connectTimeout = 8000
             conn.readTimeout = 8000
@@ -129,6 +151,7 @@ object WeatherRepository {
             if (date.isEmpty()) continue
             out.add(
                 DailyWeather(
+                    date = date,
                     dateLabel = date.drop(5).replace("-", "/"),
                     weekday = weekdayOf(date, i),
                     description = describe(codes.optInt(i, 0)),
