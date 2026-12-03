@@ -369,7 +369,17 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             val cached = repo.loadCached()
             val fresh = cached != null && cached.cachedAt > 0 &&
                 (System.currentTimeMillis() - cached.cachedAt) < 10 * 60 * 1000L
-            val bundle = if (fresh && cached != null) cached else repo.fetchBundle()
+            // 缓存够新直接用；否则尝试请求新数据，请求失败则回退到缓存（后台始终有内容可看）
+            val fetched = if (fresh) null else repo.fetchBundle()
+            val bundle = when {
+                fetched != null && fetched.success -> fetched
+                cached != null -> cached
+                fetched != null -> fetched
+                else -> com.yufanpin.tvlauncher.weather.WeatherBundle(
+                    com.yufanpin.tvlauncher.weather.Weather("--°C", "天气暂不可用", com.yufanpin.tvlauncher.data.ConfigStore.weatherCity),
+                    emptyList(), success = false
+                )
+            }
             val o = JSONObject()
             o.put("temperature", bundle.current.temperature)
             o.put("description", bundle.current.description)
@@ -390,8 +400,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             o.put("cachedAt", cachedAt)
             val ageMs = if (cachedAt > 0) System.currentTimeMillis() - cachedAt else -1L
             o.put("cacheAgeHours", if (ageMs >= 0) ageMs / 3_600_000L else -1L)
-            // 是否为缓存数据（本次未取到实时数据）
-            o.put("fromCache", !bundle.success || !fresh)
+            // 是否显示的是缓存数据（本次未取到实时数据）
+            val usingCache = !(fetched != null && fetched.success)
+            o.put("fromCache", usingCache)
             respondJson(writer, o.toString())
         }
     }
