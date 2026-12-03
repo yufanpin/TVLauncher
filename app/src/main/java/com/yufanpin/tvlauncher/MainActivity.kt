@@ -112,6 +112,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Android 8+ 对后台静态广播有限制（实测该 ROM 直接拦截 PACKAGE_* 广播），
+        // 因此桌面在前台时动态注册；回前台时 onResume 还会主动 loadApps()，
+        // 覆盖后台期间错过的任何安装/卸载事件
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(packageChangeReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                registerReceiver(packageChangeReceiver, filter)
+            }
+        } catch (_: Exception) {}
+    }
+
+    override fun onStop() {
+        try { unregisterReceiver(packageChangeReceiver) } catch (_: Exception) {}
+        super.onStop()
+    }
+
+    private val packageChangeReceiver = PackageChangeReceiver()
+
     override fun onDestroy() {
         appsDialog?.dismiss()
         handler.removeCallbacks(clockRunnable)
