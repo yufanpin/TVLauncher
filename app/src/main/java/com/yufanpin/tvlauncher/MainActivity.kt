@@ -497,14 +497,21 @@ class MainActivity : AppCompatActivity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun loadWeather() {
-        // 开机瞬间网络往往还没就绪（WiFi 未关联 / DHCP 未拿到 IP / DNS 未生效），
-        // 此时直接发请求必然失败，必须先判断网络可用性，失败后快速退避重试，
-        // 网络一旦可用（NetworkCallback）立即刷新，而不是干等 3 分钟的固定周期
-        if (!isNetworkAvailable()) {
-            if (!hasWeatherData) {
-                weatherTemp.text = "--°C"
-                weatherDesc.text = "等待网络…"
+        // ── 秒显缓存 ──
+        // 开机时网络还没就绪，先同步渲染上一次成功获取的天气快照，
+        // 用户一进桌面就能看到天气，而不是对着"获取中/暂不可用"干等
+        if (!hasWeatherData) {
+            WeatherRepository.loadCached()?.let { cached ->
+                weatherTemp.text = cached.current.temperature
+                weatherDesc.text = cached.current.description
+                weatherCity.text = cached.current.city
+                renderForecast(cached.daily)
+                hasWeatherData = true
             }
+        }
+        // ── 异步刷新 ──
+        // 网络不可用时保留缓存显示，稍后重试，不把已有的天气抹掉
+        if (!isNetworkAvailable()) {
             scheduleWeather(20_000L)
             return
         }
@@ -517,6 +524,7 @@ class MainActivity : AppCompatActivity() {
             if (bundle.success) {
                 weatherRetry = 0
                 hasWeatherData = true
+                WeatherRepository.saveCached(bundle)
                 weatherTemp.text = bundle.current.temperature
                 weatherDesc.text = bundle.current.description
                 weatherCity.text = bundle.current.city
@@ -532,6 +540,7 @@ class MainActivity : AppCompatActivity() {
                     weatherTemp.text = "--°C"
                     weatherDesc.text = "天气暂不可用"
                 }
+                // 有缓存时保留上次数据，不显示错误文案，用户感知不到失败
                 scheduleWeather(delay)
             }
         }

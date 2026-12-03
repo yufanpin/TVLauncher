@@ -34,6 +34,63 @@ object WeatherRepository {
 
     suspend fun fetch(): Weather = fetchBundle().current
 
+    /**
+     * 最近一次成功获取的天气快照（本地缓存）。
+     * 开机时网络尚未就绪，直接从这里秒显上一次的天气，避免"进桌面看不到天气"。
+     * 请求成功后会覆盖更新。
+     */
+    fun loadCached(): WeatherBundle? = try {
+        val raw = ConfigStore.weatherCache
+        if (raw.isBlank()) null else {
+            val cached = parseCached(raw)
+            // 城市已切换时旧缓存不可用，避免秒显错误城市的数据
+            if (cached != null && cached.current.city == ConfigStore.weatherCity) cached else null
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    fun saveCached(bundle: WeatherBundle) {
+        if (!bundle.success) return
+        try {
+            val o = JSONObject().apply {
+                put("temp", bundle.current.temperature)
+                put("desc", bundle.current.description)
+                put("city", bundle.current.city)
+                put("time", System.currentTimeMillis())
+                put("daily", JSONArray().apply {
+                    bundle.daily.forEach { d ->
+                        put(JSONObject().apply {
+                            put("label", d.dateLabel); put("weekday", d.weekday)
+                            put("desc", d.description); put("max", d.max); put("min", d.min)
+                        })
+                    }
+                })
+            }
+            ConfigStore.weatherCache = o.toString()
+        } catch (_: Exception) {}
+    }
+
+    private fun parseCached(raw: String): WeatherBundle? {
+        val o = JSONObject(raw)
+        val dailyArray = o.optJSONArray("daily")
+        val daily = mutableListOf<DailyWeather>()
+        if (dailyArray != null) {
+            for (i in 0 until dailyArray.length()) {
+                val d = dailyArray.optJSONObject(i) ?: continue
+                daily.add(DailyWeather(
+                    d.optString("label"), d.optString("weekday"), d.optString("desc"),
+                    d.optInt("max"), d.optInt("min")
+                ))
+            }
+        }
+        return WeatherBundle(
+            Weather(o.optString("temp"), o.optString("desc"), o.optString("city")),
+            daily,
+            success = true
+        )
+    }
+
     suspend fun fetchBundle(): WeatherBundle = withContext(Dispatchers.IO) {
         val city = ConfigStore.weatherCity
         val lat = ConfigStore.weatherLat

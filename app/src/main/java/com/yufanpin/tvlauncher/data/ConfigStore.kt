@@ -37,6 +37,11 @@ object ConfigStore {
             prefs.edit().putString("app_order", value.joinToString(",")).apply()
         }
 
+    /** 最近一次成功获取的天气快照（JSON），用于开机秒显 */
+    var weatherCache: String
+        get() { ensure(); return prefs.getString("weather_cache", "") ?: "" }
+        set(value) { ensure(); prefs.edit().putString("weather_cache", value).apply() }
+
     var weatherCity: String
         get() { ensure(); return prefs.getString("weather_city", "Hangzhou") ?: "Hangzhou" }
         set(value) { ensure(); prefs.edit().putString("weather_city", value).apply() }
