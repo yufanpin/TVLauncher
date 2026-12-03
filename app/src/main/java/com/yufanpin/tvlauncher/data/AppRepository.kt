@@ -51,12 +51,14 @@ object AppRepository {
      * 判断依据：`pm uninstall -k` 会保留数据记录，getApplicationInfo 仍能查到该包，
      * 但它在 /data/app 下的安装目录已被删除。据此判断。
      */
-    fun isInstalled(context: Context, pkg: String): Boolean = try {
-        val ai = context.packageManager.getApplicationInfo(pkg, 0)
-        val src = ai.sourceDir ?: return false
-        java.io.File(src).exists()
-    } catch (_: Exception) {
-        false
+    fun isInstalled(context: Context, pkg: String): Boolean {
+        return try {
+            val ai = context.packageManager.getApplicationInfo(pkg, 0)
+            val src = ai.sourceDir
+            !src.isNullOrEmpty() && java.io.File(src).exists()
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /**
@@ -68,9 +70,11 @@ object AppRepository {
         val pm = context.packageManager
         return try {
             val ai = pm.getApplicationInfo(pkg, 0)
-            val flags = ai.flags
-            val disabled = (flags and android.content.pm.ApplicationInfo.FLAG_DISABLED) != 0 ||
-                (flags and android.content.pm.ApplicationInfo.FLAG_ENABLED) == 0
+            // 禁用状态看 ApplicationInfo.enabled：
+            // 0=默认(启用) 1=显式启用 2=显式禁用 3=禁用且隐藏 4=禁用但数据保留
+            // 注意：不能用 flags 里的 FLAG_ENABLED 判断——本机 ROM 的 flags 并不含该位
+            val enabled = ai.enabled
+            val disabled = enabled == 2 || enabled == 3 || enabled == 4
             !disabled && launchIntentFor(context, pkg) != null
         } catch (_: Exception) {
             false
