@@ -76,7 +76,7 @@
 - **开机秒显**：桌面启动时**同步读出缓存即显示**，不等待网络；随后后台静默请求最新数据并刷新
 - **按日期匹配**：缓存里的 15 天都带完整日期，开机时按日期筛出"今天及以后"的条目并重算星期——一周不开机后开机，显示的仍是**今天**对应的那条预报，日期与星期不会错位
 - **刷新节奏**：时间每 30 秒、**天气每 10 分钟**
-- **数据新鲜度提示只在 Web 后台**：桌面不显示"仅供参考"字样；后台天气面板会标注数据更新于多久之前
+- **数据新鲜度提示只在 Web 后台**：桌面不显示"仅供参考"字样；后台天气面板会标注数据更新于多久之前（分钟/小时/天）
 - **弱网/开机无网时的行为**：
   - 缓存 < 12 小时 → 秒显缓存，后台静默刷新
   - 缓存 > 1 天且**有网** → 不显示旧缓存，显示「获取中…」等新数据，避免误导
@@ -199,7 +199,7 @@ adb install -r app-debug.apk
 | POST | `/api/disable` | `{"pkg":"...","disable":true}` 强制禁用/启用应用（可逆，需 root） |
 | POST | `/api/unhideall` | 取消全部隐藏 |
 | POST | `/api/order` | 旧版排序接口（`{"pkg":"...","dir":1}`），收藏模型下桌面顺序以 `/api/favorites` 为准 |
-| GET | `/api/weather` | 当前天气 + `daily` 数组（15 天：weekday/date/desc/max/min）+ `cachedAt` / `cacheAgeHours` / `fromCache`（数据新鲜度） |
+| GET | `/api/weather` | 当前天气 + `daily` 数组（15 天：weekday/date/desc/max/min）+ `cachedAt` / `cacheAgeHours` / `fromCache`（数据新鲜度）。缓存 10 分钟内直接读缓存；超时则请求新数据，请求失败时回退显示缓存 |
 | GET | `/api/city/search?q=` | 城市名检索（返回候选与经纬度） |
 | POST | `/api/city` | `{"city":"会昌县","lat":...,"lon":...}` 切换城市 |
 | GET | `/api/logs?type=logcat\|dmesg` | 拉取日志 |
