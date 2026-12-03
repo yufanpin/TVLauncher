@@ -555,6 +555,19 @@ class MainActivity : AppCompatActivity() {
                 weatherRetry = (weatherRetry + 1).coerceAtMost(5)
                 // 指数退避 10s → 20s → 40s → 60s → 60s，最迟 1 分钟恢复
                 val delay = (10_000L shl (weatherRetry - 1)).coerceAtMost(60_000L)
+                // 链路"看似可用"但外网不通时（如开机网络未就绪），
+                // 也要回退到按日期匹配的旧缓存，而不是留给用户"天气暂不可用"
+                if (!shownFromCache && cached != null && !hasWeatherData) {
+                    val upcoming = WeatherRepository.upcomingFrom(cached)
+                    if (upcoming.isNotEmpty()) {
+                        val days = ((System.currentTimeMillis() - cached.cachedAt) / 86_400_000L).toInt()
+                        weatherTemp.text = cached.current.temperature
+                        weatherDesc.text = "${cached.current.description} · ${days}天前数据，仅供参考"
+                        weatherCity.text = cached.current.city
+                        renderForecast(upcoming)
+                        hasWeatherData = true
+                    }
+                }
                 if (!hasWeatherData) {
                     weatherTemp.text = "--°C"
                     weatherDesc.text = "天气暂不可用"
