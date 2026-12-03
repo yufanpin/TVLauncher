@@ -400,6 +400,11 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             o.put("cachedAt", cachedAt)
             val ageMs = if (cachedAt > 0) System.currentTimeMillis() - cachedAt else -1L
             o.put("cacheAgeHours", if (ageMs >= 0) ageMs / 3_600_000L else -1L)
+            o.put("cacheAgeMinutes", if (ageMs >= 0) ageMs / 60_000L else -1L)
+            // 具体更新时间（设备本地时区，格式 12-03 15:30），后台直接显示
+            o.put("updatedAt", if (cachedAt > 0)
+                java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(cachedAt))
+            else "")
             // 是否显示的是缓存数据（本次未取到实时数据）
             val usingCache = !(fetched != null && fetched.success)
             o.put("fromCache", usingCache)

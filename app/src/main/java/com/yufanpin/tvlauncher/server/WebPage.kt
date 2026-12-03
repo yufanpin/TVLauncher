@@ -377,11 +377,11 @@ function loadCity(){
       // 数据新鲜度提示（仅后台显示，桌面不显示）
       const note=document.getElementById('cacheNote');
       if(note){
-        const h=w.cacheAgeHours;
-        if(typeof h==='number'&&h>=0){
-          if(h<1){note.textContent='数据更新于 '+Math.max(1,Math.round(h*60))+' 分钟前';note.style.display=''}
-          else if(h<24){note.textContent='数据更新于 '+Math.round(h)+' 小时前';note.style.display=''}
-          else{const d=Math.floor(h/24);note.textContent='数据更新于 '+d+' 天前，仅供参考（开机时网络不可用，显示的是本地缓存）';note.style.display=''}
+        const h=w.cacheAgeHours, m=w.cacheAgeMinutes, upd=w.updatedAt||'';
+        if(typeof h==='number'&&h>=0&&upd){
+          if(typeof m==='number'&&m<60){note.textContent='数据更新于 '+upd+'（'+Math.max(1,m)+' 分钟前获取）';note.style.display=''}
+          else if(h<24){note.textContent='数据更新于 '+upd+'（'+Math.round(h)+' 小时前获取）';note.style.display=''}
+          else{const d=Math.floor(h/24);note.textContent='数据更新于 '+upd+'（'+d+' 天前获取的本地缓存，仅供参考）';note.style.display=''}
         }else{note.style.display='none'}
       }
       const el=document.getElementById('forecastRow');
