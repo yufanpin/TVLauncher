@@ -363,7 +363,13 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
 
     private fun handleWeather(writer: BufferedWriter) {
         kotlinx.coroutines.runBlocking {
-            val bundle = com.yufanpin.tvlauncher.weather.WeatherRepository.fetchBundle()
+            // 优先读本地缓存：后台要看的是"桌面上正在显示的那份数据"及其新鲜度，
+            // 而不是每次访问都发一次请求把缓存刷成 0 小时
+            val repo = com.yufanpin.tvlauncher.weather.WeatherRepository
+            val cached = repo.loadCached()
+            val fresh = cached != null && cached.cachedAt > 0 &&
+                (System.currentTimeMillis() - cached.cachedAt) < 10 * 60 * 1000L
+            val bundle = if (fresh && cached != null) cached else repo.fetchBundle()
             val o = JSONObject()
             o.put("temperature", bundle.current.temperature)
             o.put("description", bundle.current.description)
@@ -380,13 +386,12 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             }
             o.put("daily", arr)
             // 缓存信息：后台据此提示数据新鲜度（桌面上不显示）
-            val cached = com.yufanpin.tvlauncher.weather.WeatherRepository.loadCached()
             val cachedAt = cached?.cachedAt ?: 0L
             o.put("cachedAt", cachedAt)
             val ageMs = if (cachedAt > 0) System.currentTimeMillis() - cachedAt else -1L
             o.put("cacheAgeHours", if (ageMs >= 0) ageMs / 3_600_000L else -1L)
-            // 请求失败时说明这次拿到的是缓存数据
-            o.put("fromCache", !bundle.success)
+            // 是否为缓存数据（本次未取到实时数据）
+            o.put("fromCache", !bundle.success || !fresh)
             respondJson(writer, o.toString())
         }
     }
