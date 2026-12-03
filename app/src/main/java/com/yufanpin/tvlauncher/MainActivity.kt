@@ -61,9 +61,15 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     /** 应用列表加载序号：后台加载完成后若已有更新的一次，丢弃旧结果 */
     private var loadSeq = 0
-    /** 启动打点：首个 post 执行时刻（仅用于日志观测） */
     /** 当前桌面行已渲染的包名（避免快速路径与完整路径重复重建） */
     private var currentRowPkgs: List<String> = emptyList()
+    /**
+     * 「全部应用」面板数据缓存：包名 → (应用信息, 图标)。
+     * 后台全量枚举时一并填充，面板打开时直接复用，
+     * 避免每按一次下键就遍历 65 个包做跨进程 IPC（这是面板打开慢的根因）。
+     */
+    private data class AppCache(val info: AppInfo, val icon: android.graphics.drawable.Drawable?)
+    @Volatile private var allAppsCache: Map<String, AppCache> = emptyMap()
     private val clockRunnable = object : Runnable {
         override fun run() {
             val now = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
@@ -622,10 +628,15 @@ class MainActivity : AppCompatActivity() {
             var shown = favs.mapNotNull { pkg -> launchable.firstOrNull { it.packageName == pkg } }
             val mustWriteBack = shown.isEmpty()
             if (shown.isEmpty()) shown = launchable.take(5)
+            // 一次性预取全部可启动应用的图标并填充缓存：面板打开时零 IPC 直达
+            val cache = HashMap<String, AppCache>(launchable.size)
             val icons = HashMap<String, android.graphics.drawable.Drawable?>()
-            shown.forEach { a ->
-                icons[a.packageName] = try { packageManager.getApplicationIcon(a.packageName) } catch (_: Exception) { null }
+            launchable.forEach { a ->
+                val icon = try { packageManager.getApplicationIcon(a.packageName) } catch (_: Exception) { null }
+                cache[a.packageName] = AppCache(a, icon)
+                if (shown.any { it.packageName == a.packageName }) icons[a.packageName] = icon
             }
+            allAppsCache = cache
             handler.post {
                 if (seq != loadSeq) return@post  // 已有更新的一次加载，丢弃本次结果
                 if (mustWriteBack && shown.isNotEmpty()) {
@@ -834,7 +845,13 @@ class MainActivity : AppCompatActivity() {
     private fun showAllAppsDialog() {
         if (appsDialog?.isShowing == true) return
         val hidden = ConfigStore.hiddenApps
-        val apps = AppRepository.listApps(this).filter { it.packageName !in hidden }
+        // 优先用后台预取的缓存（零 IPC 打开面板）；缓存为空时同步枚举兜底
+        val cached = allAppsCache
+        val apps = if (cached.isNotEmpty()) {
+            cached.values.map { it.info }.filter { it.packageName !in hidden }.sortedBy { it.label }
+        } else {
+            AppRepository.listApps(this).filter { it.packageName !in hidden }
+        }
         if (apps.isEmpty()) {
             Toast.makeText(this, "没有可打开的应用", Toast.LENGTH_SHORT).show()
             return
@@ -978,7 +995,8 @@ class MainActivity : AppCompatActivity() {
         cell.addView(ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(72), dp(72))
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val d = try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
+            val d = allAppsCache[app.packageName]?.icon
+                ?: try { packageManager.getApplicationIcon(app.packageName) } catch (e: Exception) { null }
             if (d != null) setImageDrawable(d)
             else setImageDrawable(roundedBg(Color.rgb(120, 130, 150), dp(18)))
         })
