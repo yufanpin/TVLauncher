@@ -70,11 +70,10 @@ object AppRepository {
         val pm = context.packageManager
         return try {
             val ai = pm.getApplicationInfo(pkg, 0)
-            // 禁用状态看 ApplicationInfo.enabled：
-            // 0=默认(启用) 1=显式启用 2=显式禁用 3=禁用且隐藏 4=禁用但数据保留
+            // 禁用状态看 ApplicationInfo.enabled（boolean）：
+            // 被 pm disable-user 禁用后该值为 false。
             // 注意：不能用 flags 里的 FLAG_ENABLED 判断——本机 ROM 的 flags 并不含该位
-            val enabled = ai.enabled
-            val disabled = enabled == 2 || enabled == 3 || enabled == 4
+            val disabled = !ai.enabled
             !disabled && launchIntentFor(context, pkg) != null
         } catch (_: Exception) {
             false
