@@ -379,6 +379,14 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 arr.put(j)
             }
             o.put("daily", arr)
+            // 缓存信息：后台据此提示数据新鲜度（桌面上不显示）
+            val cached = com.yufanpin.tvlauncher.weather.WeatherRepository.loadCached()
+            val cachedAt = cached?.cachedAt ?: 0L
+            o.put("cachedAt", cachedAt)
+            val ageMs = if (cachedAt > 0) System.currentTimeMillis() - cachedAt else -1L
+            o.put("cacheAgeHours", if (ageMs >= 0) ageMs / 3_600_000L else -1L)
+            // 请求失败时说明这次拿到的是缓存数据
+            o.put("fromCache", !bundle.success)
             respondJson(writer, o.toString())
         }
     }

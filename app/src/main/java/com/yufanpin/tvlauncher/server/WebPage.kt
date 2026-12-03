@@ -135,6 +135,7 @@ button.danger{background:var(--bad);color:#fff}
     <span class="cd" id="curDesc">获取中</span>
     <span class="cl" id="curCity">--</span>
   </div>
+  <div id="cacheNote" class="note" style="display:none"></div>
   <div class="card">
     <h2>设置天气城市</h2>
     <div class="searchbox">
@@ -142,7 +143,7 @@ button.danger{background:var(--bad);color:#fff}
       <button onclick="searchCity()">搜索</button>
     </div>
     <div id="cityResults"><div class="note">支持全国市县中文名，输入后点搜索选择即可，桌面天气会立即更新。</div></div>
-    <h2 style="margin-top:16px">未来 5 天</h2>
+    <h2 style="margin-top:16px">未来 15 天</h2>
     <div id="forecastRow" class="forecast"><div class="note">加载中…</div></div>
   </div>
 </div>
@@ -373,6 +374,16 @@ function loadCity(){
     return api('/api/weather').then(w=>w.json()).then(w=>{
       document.getElementById('curTemp').textContent=w.temperature||'--°C';
       document.getElementById('curDesc').textContent=w.description||'';
+      // 数据新鲜度提示（仅后台显示，桌面不显示）
+      const note=document.getElementById('cacheNote');
+      if(note){
+        const h=w.cacheAgeHours;
+        if(typeof h==='number'&&h>=0){
+          if(h<1){note.textContent='数据更新于 '+Math.max(1,Math.round(h*60))+' 分钟前';note.style.display=''}
+          else if(h<24){note.textContent='数据更新于 '+Math.round(h)+' 小时前';note.style.display=''}
+          else{const d=Math.floor(h/24);note.textContent='数据更新于 '+d+' 天前，仅供参考（开机时网络不可用，显示的是本地缓存）';note.style.display=''}
+        }else{note.style.display='none'}
+      }
       const el=document.getElementById('forecastRow');
       if(el){
         const list=w.daily||[];

@@ -511,9 +511,8 @@ class MainActivity : AppCompatActivity() {
             val upcoming = WeatherRepository.upcomingFrom(cached)
             if (upcoming.isNotEmpty()) {
                 weatherTemp.text = cached.current.temperature
-                val days = (ageMs / (24 * 60 * 60 * 1000L)).toInt()
-                weatherDesc.text = if (fresh) cached.current.description
-                    else "${cached.current.description} · ${days}天前数据，仅供参考"
+                // 桌面不显示"仅供参考"字样，过期提示只放在 Web 后台
+                weatherDesc.text = cached.current.description
                 weatherCity.text = cached.current.city
                 renderForecast(upcoming)
                 hasWeatherData = true
@@ -550,7 +549,7 @@ class MainActivity : AppCompatActivity() {
                 weatherDesc.text = bundle.current.description
                 weatherCity.text = bundle.current.city
                 renderForecast(bundle.daily.take(5))
-                scheduleWeather(180_000L)
+                scheduleWeather(600_000L)   // 10 分钟刷新一次
             } else {
                 weatherRetry = (weatherRetry + 1).coerceAtMost(5)
                 // 指数退避 10s → 20s → 40s → 60s → 60s，最迟 1 分钟恢复
@@ -560,9 +559,8 @@ class MainActivity : AppCompatActivity() {
                 if (!shownFromCache && cached != null && !hasWeatherData) {
                     val upcoming = WeatherRepository.upcomingFrom(cached)
                     if (upcoming.isNotEmpty()) {
-                        val days = ((System.currentTimeMillis() - cached.cachedAt) / 86_400_000L).toInt()
                         weatherTemp.text = cached.current.temperature
-                        weatherDesc.text = "${cached.current.description} · ${days}天前数据，仅供参考"
+                        weatherDesc.text = cached.current.description
                         weatherCity.text = cached.current.city
                         renderForecast(upcoming)
                         hasWeatherData = true
