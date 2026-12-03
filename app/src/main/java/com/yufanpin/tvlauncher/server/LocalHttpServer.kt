@@ -180,9 +180,14 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             launchable -> 2
             else -> 3
         }
+        val reallyInstalled = listReallyInstalledPackages()
         val decorated = AppRepository.listAllApps(context).map { app ->
             val launchable = AppRepository.isLaunchable(context, app.packageName)
             Triple(app, launchable, group(app, launchable))
+        }.filter { (app, launchable, _) ->
+            // 排除已卸载但保留数据（pm uninstall -k）的包：它们仍留在已安装列表里，
+            // 但安装目录已被删除，不该继续出现在后台列表中
+            launchable || reallyInstalled == null || reallyInstalled.contains(app.packageName)
         }
         val sorted = decorated.sortedWith(
             compareBy<Triple<AppInfo, Boolean, Int>> { it.third }
@@ -210,6 +215,46 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
     }
 
     /** 已被禁用（disable-user）的包名集合；未 root 返回空集 */
+    /**
+     * 应用的安装目录是否真实存在。
+     * `pm uninstall -k` 会保留数据记录，导致已卸载的应用仍出现在
+     * getInstalledPackages 结果里；只有检查真实安装目录才能区分。
+     */
+    private fun isPackageDirExists(pkg: String): Boolean {
+        if (!RootHelper.isRootAvailable()) return true
+        return try {
+            val out = RootHelper.runRoot("pm path $pkg")
+            // pm path 对已卸载但保留数据的包会输出 "package:" 空路径
+            out.lineSequence().any { it.trim().startsWith("package:") && it.trim().length > 8 }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    /**
+     * 一次 root 调用拿到所有"真实存在安装目录"的包名。
+     * pm list packages -f 会输出 package:<apk路径>=<包名>，
+     * 其中 pm uninstall -k 保留数据的包已无真实路径，不会出现在结果里。
+     */
+    private fun listReallyInstalledPackages(): Set<String>? {
+        if (!RootHelper.isRootAvailable()) return null
+        return try {
+            RootHelper.runRoot("pm list packages -f")
+                .lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("package:") }
+                .mapNotNull { line ->
+                    // package:/data/app/xxx/base.apk=com.foo.bar  →  com.foo.bar
+                    val eq = line.lastIndexOf('=')
+                    if (eq > 0) line.substring(eq + 1).trim() else null
+                }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun listDisabledPackages(): Set<String> {
         if (!RootHelper.isRootAvailable()) return emptySet()
         return try {
@@ -696,6 +741,11 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                         result = if (RootHelper.isRootAvailable()) {
                             val out = RootHelper.runRoot("pm uninstall -k --user 0 $pkg")
                             if (out.contains("Success", true)) {
+                                // 卸载后从桌面收藏位中移除，否则桌面仍会显示这个已卸载的应用
+                                val favs = ConfigStore.favorites
+                                if (favs.contains(pkg)) {
+                                    ConfigStore.favorites = favs.filter { it != pkg }
+                                }
                                 broadcastRefresh()
                                 "已静默卸载 $pkg"
                             } else "卸载失败：$out"

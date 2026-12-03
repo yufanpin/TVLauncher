@@ -31,6 +31,9 @@ object AppRepository {
         val pm = context.packageManager
         val result = mutableListOf<AppInfo>()
         for (pkg in pm.getInstalledPackages(0)) {
+            // 已卸载但保留数据（pm uninstall -k）的包会残留在已安装列表里，
+            // 必须排除，否则后台会列出并允许再次操作一个已经不存在的应用
+            if (pkg.applicationInfo == null) continue
             val label = pkg.applicationInfo?.loadLabel(pm)?.toString() ?: pkg.packageName
             if (label.isBlank()) continue
             val isSystem = (pkg.applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM) ?: 0) != 0
@@ -40,6 +43,39 @@ object AppRepository {
     }
 
     fun isLaunchable(context: Context, pkg: String): Boolean = launchIntentFor(context, pkg) != null
+
+    /**
+     * 应用是否仍然真实安装着（不管是否被禁用）。
+     * 用于区分"已卸载"（收藏位应移除）与"被禁用"（收藏位保留）两种情况。
+     *
+     * 判断依据：`pm uninstall -k` 会保留数据记录，getApplicationInfo 仍能查到该包，
+     * 但它在 /data/app 下的安装目录已被删除。据此判断。
+     */
+    fun isInstalled(context: Context, pkg: String): Boolean = try {
+        val ai = context.packageManager.getApplicationInfo(pkg, 0)
+        val src = ai.sourceDir ?: return false
+        java.io.File(src).exists()
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * 应用是否仍然"可用"：既没被卸载，也没有被 pm disable-user 禁用。
+     * 被禁用的应用 getApplicationInfo 仍能查到、启动入口也可能查得到，
+     * 必须单独判断 FLAG_DISABLED / FLAG_ENABLED，否则禁用后桌面仍会显示它。
+     */
+    fun isAvailable(context: Context, pkg: String): Boolean {
+        val pm = context.packageManager
+        return try {
+            val ai = pm.getApplicationInfo(pkg, 0)
+            val flags = ai.flags
+            val disabled = (flags and android.content.pm.ApplicationInfo.FLAG_DISABLED) != 0 ||
+                (flags and android.content.pm.ApplicationInfo.FLAG_ENABLED) == 0
+            !disabled && launchIntentFor(context, pkg) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /** 取启动入口：普通 LAUNCHER 优先，电视应用常只有 LEANBACK 入口 */
     fun launchIntentFor(context: Context, pkg: String): Intent? {

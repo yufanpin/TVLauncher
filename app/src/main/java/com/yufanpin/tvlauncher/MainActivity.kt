@@ -661,8 +661,19 @@ class MainActivity : AppCompatActivity() {
             val pm = packageManager
             val quick = ArrayList<AppInfo>(favPkgs.size)
             val icons = HashMap<String, android.graphics.drawable.Drawable?>()
+            val stale = mutableListOf<String>()
+            val disabled = mutableListOf<String>()
             for (pkg in favPkgs) {
                 try {
+                    // 校验"是否仍然可用"：应用被卸载（pm uninstall -k 保留数据）后
+                    // getApplicationInfo 仍能查到，只靠它判断会把已卸载的应用留在桌面上
+                    if (!AppRepository.isAvailable(this, pkg)) {
+                        // 区分两种情况：
+                        // · 已被卸载 → 应用真的不存在了，收藏位一并移除
+                        // · 只是被禁用 → 应用还在（可随时启用恢复），保留收藏位，只是不显示
+                        if (AppRepository.isInstalled(this, pkg)) disabled.add(pkg) else stale.add(pkg)
+                        continue
+                    }
                     val ai = pm.getApplicationInfo(pkg, 0)
                     quick.add(
                         AppInfo(
@@ -674,7 +685,16 @@ class MainActivity : AppCompatActivity() {
                     icons[pkg] = try { pm.getApplicationIcon(pkg) } catch (_: Exception) { null }
                 } catch (_: Exception) {
                     // 应用被卸载或不可查询，跳过，交给下面的全量路径兜底
+                    stale.add(pkg)
                 }
+            }
+            // 收藏的应用已被卸载：从收藏位移除，避免桌面一直显示残影
+            if (stale.isNotEmpty()) {
+                ConfigStore.favorites = ConfigStore.favorites.filter { it !in stale }
+            }
+            // 被禁用的应用保留收藏位（可随时启用恢复），只是暂时不在桌面显示
+            if (disabled.isNotEmpty()) {
+                android.util.Log.i("TVL", "desktop favorites disabled, hidden: $disabled")
             }
             if (quick.isNotEmpty()) renderAppsRow(quick, icons, lastFocused)
         }
