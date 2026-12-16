@@ -904,12 +904,25 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 send("[提示] 设备未 root，仅能读取本应用可见内容；内核日志需 root")
             }
             stream = if (type == "kernel") LogReader.startKernel(send, end) else LogReader.startSystem(send, end)
-            // 保持连接直到客户端断开
-            while (!socket.isClosed) {
+            // 保持连接直到客户端断开。
+            // 断开检测靠"心跳写入"：浏览器关闭连接后，inputStream.available() 始终为 0，
+            // 只读不写永远发现不了断开，线程会一直挂着（泄漏）。
+            // 每 15 秒写一条 SSE 注释行，写失败即代表对端已断开。
+            var lastBeat = System.currentTimeMillis()
+            var alive = true
+            while (alive && !socket.isClosed) {
                 try { Thread.sleep(1000) } catch (_: Exception) { break }
-                try {
-                    if (socket.inputStream.available() > 0 && socket.inputStream.read() == -1) break
-                } catch (_: Exception) { break }
+                val now = System.currentTimeMillis()
+                if (now - lastBeat >= 3_000L) {
+                    lastBeat = now
+                    try {
+                        writer.write(": ping\n\n")
+                        writer.flush()
+                    } catch (_: Exception) {
+                        // 写入失败 = 客户端已断开
+                        alive = false
+                    }
+                }
             }
         } catch (e: Exception) {
             try { socket.close() } catch (_: Exception) {}
