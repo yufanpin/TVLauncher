@@ -486,12 +486,14 @@ function searchCity(){
   }).catch(()=>{el.innerHTML='<div class="note">搜索失败，请检查网络</div>'});
 }
 function chooseCity(c){
-  api('/api/city',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city:c.name,lat:c.lat,lon:c.lon})}).catch(()=>{});
-  toast('已设为天气城市：'+c.name);
   document.getElementById('curCity').textContent=c.name;
-  // 切城市后需要等新城市的天气真正取回来（桌面会同步刷新），
-  // 这里轮询直到返回的城市与所选城市一致，避免页面停留在旧城市的温度
-  waitCityWeather(c.name,0);
+  toast('已设为天气城市：'+c.name);
+  // 关键：必须等后端确认城市已写入，再轮询天气。
+  // 原来 fire-and-forget 直接开始轮询，竞态下 post 还没落地，
+  // /api/weather 读到的还是旧城市，会一直轮询到超时后兜底显示旧数据
+  api('/api/city',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city:c.name,lat:c.lat,lon:c.lon})})
+   .then(r=>r.json()).then(()=>{waitCityWeather(c.name,0)})
+   .catch(()=>{waitCityWeather(c.name,0);toast('城市设置失败，请检查连接')});
 }
 /* 轮询等待指定城市的天气就绪；超时后按旧数据兜底展示 */
 function waitCityWeather(city,tryCount){

@@ -127,20 +127,30 @@ object WeatherRepository {
     private val fetchLock = Any()
     @Volatile private var lastFetch: WeatherBundle? = null
     @Volatile private var lastFetchAt = 0L
+    /** 单飞结果对应的城市，切换城市时必须失效，否则 Web/桌面会拿到旧城市数据 */
+    @Volatile private var lastFetchKey = ""
+
+    /** 当前请求签名：城市 + 坐标。任一变化都代表目标变了 */
+    private fun currentKey(): String =
+        "${ConfigStore.weatherCity}|${ConfigStore.weatherLat}|${ConfigStore.weatherLon}"
 
     suspend fun fetchBundle(): WeatherBundle = withContext(Dispatchers.IO) {
-        // 快路径：窗口期内直接复用，不排队、不占锁
+        val key = currentKey()
+        // 快路径：窗口期内、且仍是同一城市才复用。
+        // 关键：必须校验 key，否则切城市后 5 秒内会复用旧城市结果，
+        // 导致 Web 和桌面都显示旧数据（不同步）
         val recent = lastFetch
-        if (recent != null && System.currentTimeMillis() - lastFetchAt < 5_000L) return@withContext recent
+        if (recent != null && lastFetchKey == key &&
+            System.currentTimeMillis() - lastFetchAt < 5_000L) return@withContext recent
         synchronized(fetchLock) {
-            // 双重检查：排队期间可能已有别人取到新结果，直接复用，
-            // 否则每个请求都串行等一次外网往返（最坏情况会累加到分钟级）
             val again = lastFetch
-            if (again != null && System.currentTimeMillis() - lastFetchAt < 5_000L) {
+            if (again != null && lastFetchKey == key &&
+                System.currentTimeMillis() - lastFetchAt < 5_000L) {
                 again
             } else {
                 val result = doFetch()
                 lastFetch = result
+                lastFetchKey = key
                 lastFetchAt = System.currentTimeMillis()
                 result
             }
