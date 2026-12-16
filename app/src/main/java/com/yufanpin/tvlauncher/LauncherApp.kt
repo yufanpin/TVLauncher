@@ -10,6 +10,12 @@ class LauncherApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ConfigStore.init(this)
+        // 使用统计权限：root 下自动授予自己 GET_USAGE_STATS，
+        // 非 root 时由后台页面提示用户去系统设置开启
+        Thread {
+            try { com.yufanpin.tvlauncher.data.UsageStatsStore.ensurePermission(this) }
+            catch (_: Exception) {}
+        }.apply { isDaemon = true }.start()
         // 安装后若设备已 root，自动静默把自己设为默认桌面，无需用户手动选择
         Thread {
             try {

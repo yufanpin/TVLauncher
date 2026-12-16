@@ -168,6 +168,10 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/city/search" -> handleCitySearch(writer, query)
                 path == "/api/permissions" -> handlePermissions(writer)
                 path == "/api/storage" -> handleStorage(writer)
+                path == "/api/usage" -> handleUsage(writer, query)
+                path == "/api/running" -> handleRunning(writer)
+                path == "/api/running/config" && method == "POST" -> handleRunningConfig(writer, body)
+                path == "/api/running/kill" && method == "POST" -> handleRunningKill(writer, body)
                 path == "/api/files" -> handleFiles(writer, query)
                 path == "/api/delete" && method == "POST" -> handleDelete(writer, body)
                 path == "/api/upload" && method == "POST" -> handleUpload(writer, bodyBytes, query)
@@ -528,6 +532,99 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         val q = query["q"] ?: ""
         val result = com.yufanpin.tvlauncher.weather.CitySearch.search(q)
         respondJson(writer, result.toString())
+    }
+
+    // ── 应用使用时长 / 后台在线应用 ──
+
+    /** 查询结果缓存：5 分钟内复用，避免用户反复切 tab 时反复查询系统 */
+    @Volatile private var usageCache: com.yufanpin.tvlauncher.data.UsageStatsStore.Snapshot? = null
+    @Volatile private var usageCacheAt = 0L
+
+    private fun handleUsage(writer: BufferedWriter, query: Map<String, String>) {
+        try {
+            val days = (query["days"] ?: "7").toIntOrNull()?.coerceIn(1, 30) ?: 7
+            val cached = usageCache
+            val fresh = cached != null && cached.days == days &&
+                System.currentTimeMillis() - usageCacheAt < 5 * 60 * 1000L
+            val snap = if (fresh) cached!! else {
+                val s = com.yufanpin.tvlauncher.data.UsageStatsStore.query(context, days)
+                usageCache = s
+                usageCacheAt = System.currentTimeMillis()
+                s
+            }
+            val o = JSONObject()
+            o.put("ok", true)
+            o.put("granted", snap.granted)
+            o.put("days", snap.days)
+            o.put("totalTodayMs", snap.totalTodayMs)
+            o.put("totalWeekMs", snap.totalWeekMs)
+            o.put("updatedAt", snap.updatedAt)
+            val daily = JSONArray()
+            snap.totalDaily.forEach { p -> daily.put(JSONObject().put("date", p.date).put("ms", p.ms)) }
+            o.put("totalDaily", daily)
+            val items = JSONArray()
+            snap.items.forEach { a ->
+                val j = JSONObject()
+                j.put("pkg", a.pkg)
+                j.put("label", a.label)
+                j.put("todayMs", a.todayMs)
+                j.put("weekMs", a.weekMs)
+                j.put("lastUsedAt", a.lastUsedAt)
+                val d = JSONArray()
+                a.daily.forEach { p -> d.put(JSONObject().put("date", p.date).put("ms", p.ms)) }
+                j.put("daily", d)
+                items.put(j)
+            }
+            o.put("items", items)
+            respondJson(writer, o.toString())
+        } catch (e: Exception) {
+            respondJson(writer, JSONObject()
+                .put("ok", false)
+                .put("granted", com.yufanpin.tvlauncher.data.UsageStatsStore.isGranted(context))
+                .put("error", "读取失败：${e.message}").toString())
+        }
+    }
+
+    private fun handleRunning(writer: BufferedWriter) {
+        try {
+            respondJson(writer, RunningApps.toJson(RunningApps.snapshot(context)).toString())
+        } catch (e: Exception) {
+            respondJson(writer, JSONObject().put("ok", false).put("error", "读取失败：${e.message}").toString())
+        }
+    }
+
+    private fun handleRunningConfig(writer: BufferedWriter, body: String) {
+        try {
+            val j = JSONObject(body)
+            if (j.has("enabled")) ConfigStore.runningLimitEnabled = j.optBoolean("enabled", false)
+            if (j.has("max")) ConfigStore.maxRunningApps = j.optInt("max", 8)
+            if (j.has("protected")) {
+                val arr = j.optJSONArray("protected") ?: JSONArray()
+                val set = mutableSetOf<String>()
+                for (i in 0 until arr.length()) {
+                    val p = arr.optString(i, "")
+                    if (p.isNotEmpty()) set.add(p)
+                }
+                ConfigStore.protectedApps = set
+            }
+            respondJson(writer, JSONObject()
+                .put("ok", true)
+                .put("enabled", ConfigStore.runningLimitEnabled)
+                .put("max", ConfigStore.maxRunningApps)
+                .put("protected", JSONArray(ConfigStore.protectedApps)).toString())
+        } catch (e: Exception) {
+            respondJson(writer, JSONObject().put("ok", false).put("error", "保存失败：${e.message}").toString(), 400)
+        }
+    }
+
+    private fun handleRunningKill(writer: BufferedWriter, body: String) {
+        try {
+            val pkg = JSONObject(body).optString("pkg", "")
+            val (ok, msg) = RunningApps.kill(pkg)
+            respondJson(writer, JSONObject().put("ok", ok).put("result", msg).toString())
+        } catch (e: Exception) {
+            respondJson(writer, JSONObject().put("ok", false).put("result", "停止失败：${e.message}").toString(), 400)
+        }
     }
 
     private fun handlePermissions(writer: BufferedWriter) {

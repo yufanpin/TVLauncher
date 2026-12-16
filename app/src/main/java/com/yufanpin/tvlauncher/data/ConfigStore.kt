@@ -108,6 +108,26 @@ object ConfigStore {
         get() { ensure(); return prefs.getBoolean("system_wallpaper_synced", false) }
         set(value) { ensure(); prefs.edit().putBoolean("system_wallpaper_synced", value).apply() }
 
+    // ── 后台在线应用限制 ──
+
+    /** 是否启用后台应用数量限制（默认关闭：杀进程有副作用，需用户明确开启） */
+    var runningLimitEnabled: Boolean
+        get() { ensure(); return prefs.getBoolean("running_limit_enabled", false) }
+        set(value) { ensure(); prefs.edit().putBoolean("running_limit_enabled", value).apply() }
+
+    /** 后台在线应用上限（1~30） */
+    var maxRunningApps: Int
+        get() { ensure(); return prefs.getInt("max_running_apps", 8).coerceIn(1, 30) }
+        set(value) { ensure(); prefs.edit().putInt("max_running_apps", value.coerceIn(1, 30)).apply() }
+
+    /** 白名单：永不淘汰的应用包名 */
+    var protectedApps: Set<String>
+        get() {
+            ensure()
+            return prefs.getStringSet("protected_apps", emptySet())?.toSet() ?: emptySet()
+        }
+        set(value) { ensure(); prefs.edit().putStringSet("protected_apps", value).apply() }
+
     fun addHidden(pkg: String) {
         hiddenApps = hiddenApps + pkg
     }

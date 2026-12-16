@@ -31,6 +31,20 @@ class LocalServerService : Service() {
                 android.util.Log.i("TVL", "cleaned stale apk: $count files, ${bytes / 1024 / 1024}MB")
             }
         }.apply { isDaemon = true }.start()
+
+        // 后台应用数量限制：权限/开关开启时，每 10 秒检测是否有新应用进入前台，
+        // 有新应用且超过上限时做一次 LRU 淘汰（默认关闭，不杀任何进程）
+        Thread {
+            while (true) {
+                try {
+                    if (com.yufanpin.tvlauncher.data.ConfigStore.runningLimitEnabled) {
+                        val changed = RunningApps.detectFrontend(this)
+                        if (changed) RunningApps.enforceLimit(this)
+                    }
+                } catch (_: Exception) {}
+                try { Thread.sleep(10_000) } catch (_: Exception) { break }
+            }
+        }.apply { isDaemon = true; name = "tvl-running-limit" }.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
