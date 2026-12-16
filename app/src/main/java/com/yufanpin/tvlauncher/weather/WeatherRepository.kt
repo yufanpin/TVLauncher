@@ -71,6 +71,11 @@ object WeatherRepository {
     fun saveCached(bundle: WeatherBundle) {
         if (!bundle.success) return
         try {
+            // 城市变了说明是新的请求结果，清掉单飞缓存，避免下一轮复用旧城市数据
+            val cached = lastFetch
+            if (cached != null && cached.current.city != bundle.current.city) {
+                synchronized(fetchLock) { lastFetch = null; lastFetchAt = 0L }
+            }
             val o = JSONObject().apply {
                 put("temp", bundle.current.temperature)
                 put("desc", bundle.current.description)
@@ -113,7 +118,29 @@ object WeatherRepository {
         )
     }
 
+    /**
+     * 单飞（single-flight）锁与最近结果。
+     * 切城市时后台前端会短时间轮询 /api/weather，若每次都真的请求外网，
+     * 一次切城市可能打出十几个并发请求（每个最长阻塞 16 秒）。
+     * 这里让窗口期内的并发请求复用同一份结果。
+     */
+    private val fetchLock = Any()
+    @Volatile private var lastFetch: WeatherBundle? = null
+    @Volatile private var lastFetchAt = 0L
+
     suspend fun fetchBundle(): WeatherBundle = withContext(Dispatchers.IO) {
+        synchronized(fetchLock) {
+            val now = System.currentTimeMillis()
+            val recent = lastFetch
+            if (recent != null && now - lastFetchAt < 5_000L) return@synchronized recent
+            val result = doFetch()
+            lastFetch = result
+            lastFetchAt = System.currentTimeMillis()
+            result
+        }
+    }
+
+    private fun doFetch(): WeatherBundle {
         val city = ConfigStore.weatherCity
         val lat = ConfigStore.weatherLat
         val lon = ConfigStore.weatherLon

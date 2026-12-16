@@ -498,8 +498,8 @@ function waitCityWeather(city,tryCount){
   if(tryCount>12){loadCity();return}
   api('/api/weather').then(w=>w.json()).then(w=>{
     if(w.city===city){renderWeather(w);return}
-    setTimeout(()=>waitCityWeather(city,tryCount+1),800);
-  }).catch(()=>setTimeout(()=>waitCityWeather(city,tryCount+1),800));
+    setTimeout(()=>waitCityWeather(city,tryCount+1),1500);
+  }).catch(()=>setTimeout(()=>waitCityWeather(city,tryCount+1),1500));
 }
 function cmd(c){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:c})}).then(r=>r.json()).then(d=>toast(d.result||'已下发'))}
 function sendCmd(c,pkg){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pkg?{cmd:c,pkg}:{cmd:c})}).then(r=>r.json()).then(d=>{toast(d.result||'已下发');if(c==='uninstall'||c==='grant_all'||c==='set_default_home')setTimeout(()=>{loadApps();loadPerms()},600)})}
