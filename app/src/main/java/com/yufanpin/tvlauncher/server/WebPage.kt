@@ -68,7 +68,7 @@ button.danger{background:var(--bad);color:#fff}
 .usage-sum .k{font-size:12px;color:var(--sub)}
 .usage-sum .v{font-size:20px;font-weight:600;color:var(--acc)}
 .chart-wrap{width:100%;overflow-x:auto;margin:8px 0 14px}
-.chart-wrap svg{display:block;width:100%;min-width:520px;height:180px}
+.chart-wrap svg{display:block;width:100%;min-width:520px;height:auto}
 .chart-legend{display:flex;gap:16px;font-size:12px;color:var(--sub);margin-bottom:4px}
 .chart-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 .usage-row{cursor:pointer}
@@ -384,7 +384,7 @@ function fmtWhen(ts){
 }
 /* 纯 SVG 折线图：不引入任何外部库，离线可用 */
 function lineChart(series,labels){
-  const W=680,H=180,L=44,R=12,T=14,B=28;
+  const W=680,H=200,L=52,R=36,T=18,B=42;
   const iw=W-L-R,ih=H-T-B;
   const max=Math.max(1,...series.flat());
   const x=i=>L+(series[0].length<=1?iw/2:i*iw/(series[0].length-1));
@@ -393,18 +393,21 @@ function lineChart(series,labels){
   for(let k=0;k<=3;k++){
     const yy=T+ih*k/3;
     g+='<line x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(W-R)+'" y2="'+yy.toFixed(1)+'" stroke="#2b2f38" stroke-width="1"/>';
-    g+='<text x="'+(L-6)+'" y="'+(yy+4).toFixed(1)+'" text-anchor="end" fill="#9aa0ab" font-size="11">'+fmtTick(max*(3-k)/3)+'</text>';
+    g+='<text x="'+(L-10)+'" y="'+(yy+4).toFixed(1)+'" text-anchor="end" fill="#9aa0ab" font-size="12">'+fmtTick(max*(3-k)/3)+'</text>';
   }
   series.forEach((vals,si)=>{
     const color=si===0?'#f5a623':'#3ecf8e';
     let d='';vals.forEach((v,i)=>{d+=(i?' L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)});
     g+='<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="2"/>';
-    vals.forEach((v,i)=>{g+='<circle cx="'+x(i).toFixed(1)+'" cy="'+y(v).toFixed(1)+'" r="3" fill="'+color+'"/>';});
+    vals.forEach((v,i)=>{g+='<circle cx="'+x(i).toFixed(1)+'" cy="'+y(v).toFixed(1)+'" r="3.5" fill="'+color+'"/>';});
   });
   labels.forEach((lb,i)=>{
-    g+='<text x="'+x(i).toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" fill="#9aa0ab" font-size="11">'+esc(lb.slice(5))+'</text>';
+    // 首尾标签按端点对齐、其余居中，避免贴边被裁
+    const anchor=i===0?'start':(i===labels.length-1?'end':'middle');
+    g+='<text x="'+x(i).toFixed(1)+'" y="'+(H-14)+'" text-anchor="'+anchor+'" fill="#9aa0ab" font-size="12">'+esc(lb.slice(5))+'</text>';
   });
-  return '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+g+'</svg>';
+  // 不加 preserveAspectRatio="none"：等比缩放，字体不会横向拉扁
+  return '<svg viewBox="0 0 '+W+' '+H+'">'+g+'</svg>';
 }
 function fmtTick(ms){
   const m=Math.round(ms/60000);
