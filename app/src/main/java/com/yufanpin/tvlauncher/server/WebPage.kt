@@ -342,14 +342,19 @@ let ALL_APPS=[];
 let FAVS=[];
 let SELF_PKG='';
 function loadApps(){
-  api('/api/config').then(r=>r.json()).then(c=>{
+  // 注意：必须串行。先取 /api/apps 再取 /api/config，
+  // 否则 renderFavs 里的 labelOf 找不到 ALL_APPS，收藏位会显示包名而不是应用名
+  api('/api/apps').then(r=>r.json()).then(list=>{
+    ALL_APPS=list;renderApps();
+    return api('/api/config');
+  }).then(r=>r.json()).then(c=>{
     FAVS=c.favorites||[];
     SELF_PKG=c.selfPkg||'';
     const sw=document.getElementById('allAppsSw');
     if(sw) sw.checked=!!c.allAppsEnabled;
     renderFavs();
+    renderApps();   // 收藏状态可能变化，重绘以更新「桌面」标记
   }).catch(()=>{});
-  api('/api/apps').then(r=>r.json()).then(list=>{ALL_APPS=list;renderApps()});
 }
 function labelOf(pkg){const a=ALL_APPS.find(x=>x.pkg===pkg);return a?a.label:pkg}
 function renderFavs(){
@@ -403,14 +408,14 @@ function renderApps(){
     const isFav=FAVS.indexOf(a.pkg)>=0?'<span class="tag badge">桌面</span>':'';
     const dis=a.disabled?'<span class="tag badge">已禁用</span>':'';
     const noLaunch=a.launchable?'':'<span class="tag">无入口</span>';
-    const disBtn=(a.pkg===SELF_PKG)?'':'<button class="sm '+(a.disabled?'':'danger')+'" onclick="toggleDisable(\''+a.pkg+'\','+(!!a.disabled)+')">'+(a.disabled?'启用':'禁用')+'</button>';
+    const disBtn=(a.pkg===SELF_PKG)?'':'<button class="sm '+(a.disabled?'':'danger')+'" onclick='toggleDisable("+JSON.stringify(a.pkg)+','+(!!a.disabled)+')'>'+(a.disabled?'启用':'禁用')+'</button>';
     d.innerHTML='<span class="nm">'+esc(a.label)+sys+isFav+dis+noLaunch+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
       (a.launchable?((FAVS.indexOf(a.pkg)>=0)
-        ?'<button class="sm ghost" onclick="favRemoveByPkg(\''+a.pkg+'\')">移出桌面</button>'
-        :'<button class="sm" onclick="favAdd(\''+a.pkg+'\')">加入桌面</button>')
-        +'<button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>':'')+
+        ?'<button class="sm ghost" onclick='favRemoveByPkg("+JSON.stringify(a.pkg)+')'>移出桌面</button>'
+        :'<button class="sm" onclick='favAdd("+JSON.stringify(a.pkg)+')'>加入桌面</button>')
+        +'<button class="sm '+(a.hidden?'':'danger')+'" onclick='toggleHide("+JSON.stringify(a.pkg)+','+a.hidden+')'>'+(a.hidden?'显示':'隐藏')+'</button>':'')+
       disBtn+
-      '<button class="sm danger" onclick="uninstallApp(\''+a.pkg+'\')">卸载</button>';
+      '<button class="sm danger" onclick='uninstallApp("+JSON.stringify(a.pkg)+')'>卸载</button>';
     el.appendChild(d);
   });
 }
