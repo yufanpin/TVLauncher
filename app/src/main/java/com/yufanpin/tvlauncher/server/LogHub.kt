@@ -59,7 +59,8 @@ object LogHub {
                 sysProc = proc
                 reader = BufferedReader(InputStreamReader(proc.inputStream, "UTF-8"))
                 while (true) {
-                    val l = reader.readLine() ?: break
+                    val l = reader.readLine()
+                    if (l == null) break
                     // 单个订阅者异常不能影响其他人
                     sysSubs.forEach { s -> try { s(l) } catch (_: Exception) {}) }
                 }
@@ -100,7 +101,8 @@ object LogHub {
                 reader = BufferedReader(InputStreamReader(proc.inputStream, "UTF-8"))
                 var count = 0
                 while (true) {
-                    val l = reader.readLine() ?: break
+                    val l = reader.readLine()
+                    if (l == null) break
                     count++
                     kernSubs.forEach { s -> try { s(l) } catch (_: Exception) {}) }
                 }
