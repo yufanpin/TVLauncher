@@ -426,6 +426,8 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 (System.currentTimeMillis() - cached.cachedAt) < 10 * 60 * 1000L
             // 缓存够新直接用；否则尝试请求新数据，请求失败则回退到缓存（后台始终有内容可看）
             val fetched = if (fresh) null else repo.fetchBundle()
+            // 请求成功后写回缓存：保证后台与桌面读到同一份数据，不会出现两端温度不一致
+            if (fetched != null && fetched.success) repo.saveCached(fetched)
             val bundle = when {
                 fetched != null && fetched.success -> fetched
                 cached != null -> cached
@@ -451,7 +453,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             }
             o.put("daily", arr)
             // 缓存信息：后台据此提示数据新鲜度（桌面上不显示）
-            val cachedAt = cached?.cachedAt ?: 0L
+            // 写回缓存后重新读取，保证时间戳是本次数据的真实获取时间
+            val latest = repo.loadCached()
+            val cachedAt = latest?.cachedAt ?: cached?.cachedAt ?: 0L
             o.put("cachedAt", cachedAt)
             val ageMs = if (cachedAt > 0) System.currentTimeMillis() - cachedAt else -1L
             o.put("cacheAgeHours", if (ageMs >= 0) ageMs / 3_600_000L else -1L)

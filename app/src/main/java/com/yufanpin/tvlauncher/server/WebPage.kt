@@ -427,38 +427,40 @@ function toggleHide(pkg,h){api('/api/hidden',{method:'POST',headers:{'Content-Ty
 function loadCity(){
   api('/api/config').then(r=>r.json()).then(d=>{
     document.getElementById('curCity').textContent=d.city||'--';
-    return api('/api/weather').then(w=>w.json()).then(w=>{
-      document.getElementById('curTemp').textContent=w.temperature||'--°C';
-      document.getElementById('curDesc').textContent=w.description||'';
-      // 数据新鲜度提示（仅后台显示，桌面不显示）
-      const note=document.getElementById('cacheNote');
-      if(note){
-        const h=w.cacheAgeHours, m=w.cacheAgeMinutes, upd=w.updatedAt||'';
-        if(typeof h==='number'&&h>=0&&upd){
-          if(typeof m==='number'&&m<60){note.textContent='数据更新于 '+upd+'（'+Math.max(1,m)+' 分钟前获取）';note.style.display=''}
-          else if(h<24){note.textContent='数据更新于 '+upd+'（'+Math.round(h)+' 小时前获取）';note.style.display=''}
-          else{const d=Math.floor(h/24);note.textContent='数据更新于 '+upd+'（'+d+' 天前获取的本地缓存，仅供参考）';note.style.display=''}
-        }else{note.style.display='none'}
-      }
-      const el=document.getElementById('forecastRow');
-      if(el){
-        const list=w.daily||[];
-        if(!list.length){el.innerHTML='<div class="note">暂无预报数据</div>'}
-        else{
-          el.innerHTML='';
-          list.forEach((d,i)=>{
-            const c=document.createElement('div');
-            c.className='fc'+(i===0?' today':'');
-            c.innerHTML='<div class="w">'+esc(d.weekday)+'</div>'+
-              '<div class="d">'+esc(d.date)+'</div>'+
-              '<div class="s">'+esc(d.desc)+'</div>'+
-              '<div class="t">'+d.max+'° / '+d.min+'°</div>';
-            el.appendChild(c);
-          });
-        }
-      }
-    });
+    return api('/api/weather').then(w=>w.json()).then(renderWeather);
   }).catch(()=>{});
+}
+/* 渲染天气到后台面板（切城市后与常规刷新共用） */
+function renderWeather(w){
+  document.getElementById('curTemp').textContent=w.temperature||'--°C';
+  document.getElementById('curDesc').textContent=w.description||'';
+  // 数据新鲜度提示（仅后台显示，桌面不显示）
+  const note=document.getElementById('cacheNote');
+  if(note){
+    const h=w.cacheAgeHours, m=w.cacheAgeMinutes, upd=w.updatedAt||'';
+    if(typeof h==='number'&&h>=0&&upd){
+      if(typeof m==='number'&&m<60){note.textContent='数据更新于 '+upd+'（'+Math.max(1,m)+' 分钟前获取）';note.style.display=''}
+      else if(h<24){note.textContent='数据更新于 '+upd+'（'+Math.round(h)+' 小时前获取）';note.style.display=''}
+      else{const d=Math.floor(h/24);note.textContent='数据更新于 '+upd+'（'+d+' 天前获取的本地缓存，仅供参考）';note.style.display=''}
+    }else{note.style.display='none'}
+  }
+  const el=document.getElementById('forecastRow');
+  if(el){
+    const list=w.daily||[];
+    if(!list.length){el.innerHTML='<div class="note">暂无预报数据</div>'}
+    else{
+      el.innerHTML='';
+      list.forEach((d,i)=>{
+        const c=document.createElement('div');
+        c.className='fc'+(i===0?' today':'');
+        c.innerHTML='<div class="w">'+esc(d.weekday)+'</div>'+
+          '<div class="d">'+esc(d.date)+'</div>'+
+          '<div class="s">'+esc(d.desc)+'</div>'+
+          '<div class="t">'+d.max+'° / '+d.min+'°</div>';
+        el.appendChild(c);
+      });
+    }
+  }
 }
 function searchCity(){
   const q=document.getElementById('citySearch').value.trim();
@@ -480,7 +482,17 @@ function chooseCity(c){
   api('/api/city',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city:c.name,lat:c.lat,lon:c.lon})}).catch(()=>{});
   toast('已设为天气城市：'+c.name);
   document.getElementById('curCity').textContent=c.name;
-  setTimeout(loadCity,1000);
+  // 切城市后需要等新城市的天气真正取回来（桌面会同步刷新），
+  // 这里轮询直到返回的城市与所选城市一致，避免页面停留在旧城市的温度
+  waitCityWeather(c.name,0);
+}
+/* 轮询等待指定城市的天气就绪；超时后按旧数据兜底展示 */
+function waitCityWeather(city,tryCount){
+  if(tryCount>12){loadCity();return}
+  api('/api/weather').then(w=>w.json()).then(w=>{
+    if(w.city===city){renderWeather(w);return}
+    setTimeout(()=>waitCityWeather(city,tryCount+1),800);
+  }).catch(()=>setTimeout(()=>waitCityWeather(city,tryCount+1),800));
 }
 function cmd(c){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:c})}).then(r=>r.json()).then(d=>toast(d.result||'已下发'))}
 function sendCmd(c,pkg){api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pkg?{cmd:c,pkg}:{cmd:c})}).then(r=>r.json()).then(d=>{toast(d.result||'已下发');if(c==='uninstall'||c==='grant_all'||c==='set_default_home')setTimeout(()=>{loadApps();loadPerms()},600)})}
