@@ -408,14 +408,14 @@ function renderApps(){
     const isFav=FAVS.indexOf(a.pkg)>=0?'<span class="tag badge">桌面</span>':'';
     const dis=a.disabled?'<span class="tag badge">已禁用</span>':'';
     const noLaunch=a.launchable?'':'<span class="tag">无入口</span>';
-    const disBtn=(a.pkg===SELF_PKG)?'':'<button class="sm '+(a.disabled?'':'danger')+'" onclick='toggleDisable("+JSON.stringify(a.pkg)+','+(!!a.disabled)+')'>'+(a.disabled?'启用':'禁用')+'</button>';
+    const disBtn=(a.pkg===SELF_PKG)?'':'<button class="sm '+(a.disabled?'':'danger')+'" onclick="toggleDisable(\''+a.pkg+'\','+(!!a.disabled)+')">'+(a.disabled?'启用':'禁用')+'</button>';
     d.innerHTML='<span class="nm">'+esc(a.label)+sys+isFav+dis+noLaunch+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
       (a.launchable?((FAVS.indexOf(a.pkg)>=0)
-        ?'<button class="sm ghost" onclick='favRemoveByPkg("+JSON.stringify(a.pkg)+')'>移出桌面</button>'
-        :'<button class="sm" onclick='favAdd("+JSON.stringify(a.pkg)+')'>加入桌面</button>')
-        +'<button class="sm '+(a.hidden?'':'danger')+'" onclick='toggleHide("+JSON.stringify(a.pkg)+','+a.hidden+')'>'+(a.hidden?'显示':'隐藏')+'</button>':'')+
+        ?'<button class="sm ghost" onclick="favRemoveByPkg(\''+a.pkg+'\')">移出桌面</button>'
+        :'<button class="sm" onclick="favAdd(\''+a.pkg+'\')">加入桌面</button>')
+        +'<button class="sm '+(a.hidden?'':'danger')+'" onclick="toggleHide(\''+a.pkg+'\','+a.hidden+')">'+(a.hidden?'显示':'隐藏')+'</button>':'')+
       disBtn+
-      '<button class="sm danger" onclick='uninstallApp("+JSON.stringify(a.pkg)+')'>卸载</button>';
+      '<button class="sm danger" onclick="uninstallApp(\''+a.pkg+'\')">卸载</button>';
     el.appendChild(d);
   });
 }

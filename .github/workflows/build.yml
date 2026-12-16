@@ -30,6 +30,12 @@ jobs:
       - name: Accept SDK licenses
         run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
 
+      # 后台页面是内联在 Kotlin 字符串里的 JS，Kotlin 编译器不校验 JS 语法。
+      # 一个引号错误就会让整个脚本不执行（页面看起来正常但所有交互失效），
+      # 因此构建前必须单独做语法检查。
+      - name: Check inline JS syntax
+        run: python3 tools/check_webpage_js.py
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
