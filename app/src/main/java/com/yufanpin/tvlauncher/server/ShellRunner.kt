@@ -46,6 +46,11 @@ object ShellRunner {
                     while (true) {
                         val line = err.readLine() ?: break
                         synchronized(errPending) {
+                            // 上限保护：持续输出的命令（如死循环 echo）不能让内存无限增长
+                            if (errPending.length > 256 * 1024) {
+                                errPending.setLength(0)
+                                errPending.append("...(输出过多，已截断)\n")
+                            }
                             errPending.append(line).append('\n')
                         }
                     }
@@ -146,7 +151,13 @@ object ShellRunner {
                     gotMarker && newCwd == null && trimmed.startsWith("/") -> {
                         newCwd = trimmed
                     }
-                    else -> out.append(line).append('\n')
+                    else -> {
+                        // 输出上限保护：避免 cat 大文件把服务端内存打爆
+                        if (out.length < 512 * 1024) out.append(line).append('\n')
+                        else if (out.length < 512 * 1024 + 64) {
+                            out.append("\n...(输出过多，已截断)\n")
+                        }
+                    }
                 }
                 if (gotMarker && newCwd != null) break
             }

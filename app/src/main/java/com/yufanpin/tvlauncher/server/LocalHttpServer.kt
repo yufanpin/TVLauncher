@@ -54,10 +54,15 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
     }
 
     private fun handle(socket: Socket) {
+        // out 用于 finally 关闭；writer 是 try 内的非空局部变量
+        var out: BufferedWriter? = null
         try {
-            socket.soTimeout = 0
+            // 读超时：防止客户端连上却不发数据（慢连接）时线程被永久占住。
+            // 线程池无上限，超时缺失等于开放 DoS
+            socket.soTimeout = 30_000
             val input = socket.getInputStream()
             val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), "UTF-8"))
+            out = writer
             // 按字节逐个读头部行，直到空行；body 用同一个流按 Content-Length 字节数读，避免字节/字符混用导致阻塞
             val headerBytes = java.io.ByteArrayOutputStream()
             val one = ByteArray(1)
@@ -166,6 +171,14 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 else -> respondJson(writer, "{\"error\":\"not found\"}", 404)
             }
         } catch (e: Exception) {
+            // 异常时尽量回一个错误，避免客户端一直等待
+            try {
+                writer?.write("HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json; charset=UTF-8\r\nConnection: close\r\n\r\n{\"error\":\"服务器内部错误\"}")
+                writer?.flush()
+            } catch (_: Exception) {}
+        } finally {
+            // 必须关闭：否则每个成功请求都泄漏一个 socket 与 writer，长期运行耗尽文件描述符
+            try { writer?.close() } catch (_: Exception) {}
             try { socket.close() } catch (_: Exception) {}
         }
     }
@@ -628,6 +641,18 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             if (segs.size < 2) {
                 respondJson(writer, o.put("ok", false)
                     .put("result", "出于安全考虑，不允许删除根目录或一级系统目录（当前：$target）").toString()); return
+            }
+            // 关键：拦截 ".." 路径段。否则 /sdcard/../system 之类的路径段数≥2 能绕过上面的护栏，
+            // 实际执行 rm -rf 时会解析成 /system，把系统分区或任意目录删掉
+            if (segs.any { it == ".." }) {
+                respondJson(writer, o.put("ok", false)
+                    .put("result", "路径中不允许包含 .. （当前：$target）").toString()); return
+            }
+            // 解析后的真实路径再做一次校验，防止符号链接或编码绕过
+            val canonical = try { java.io.File(target).canonicalPath } catch (_: Exception) { target }
+            if (canonical != target) {
+                respondJson(writer, o.put("ok", false)
+                    .put("result", "路径解析后发生变化，已拒绝（$target → $canonical）").toString()); return
             }
             if (target.contains("/data/data/${context.packageName}")) {
                 respondJson(writer, o.put("ok", false)
