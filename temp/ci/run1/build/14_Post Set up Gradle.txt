@@ -1,0 +1,37 @@
+﻿2026-12-16T05:40:40.6551446Z Post job cleanup.
+2026-12-16T05:40:40.8578717Z In post-action step
+2026-12-16T05:40:40.8588823Z Stopping all Gradle daemons before saving Gradle User Home state
+2026-12-16T05:40:40.8590227Z Stopping Gradle daemons for /home/runner/gradle-installations/installs/gradle-8.7
+2026-12-16T05:40:40.8603349Z (node:3338) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-16T05:40:40.8604717Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-16T05:40:40.8611125Z [command]/home/runner/gradle-installations/installs/gradle-8.7/bin/gradle --stop
+2026-12-16T05:40:41.7920483Z No Gradle daemons are running.
+2026-12-16T05:40:41.8166597Z ##[group]Caching Gradle state
+2026-12-16T05:40:41.8430271Z Caching generated-gradle-jars with path '/home/runner/.gradle/caches/8.7/generated-gradle-jars/gradle-api-8.7.jar' and cache key: gradle-generated-gradle-jars-v1-d6d47bedd9337a0be6f3a426277e63ee
+2026-12-16T05:40:41.8589641Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/TVLauncher/TVLauncher --files-from manifest.txt --use-compress-program zstdmt
+2026-12-16T05:40:42.2414688Z Caching dependencies with path '/home/runner/.gradle/caches/modules-*/files-*/*/*/*/*' and cache key: gradle-dependencies-v1-e0fed437a3110ccf06fd6ca489ef0be0
+2026-12-16T05:40:42.2497431Z Caching instrumented-jars with path '/home/runner/.gradle/caches/jars-*/*/' and cache key: gradle-instrumented-jars-v1-2b1406f03e5d68e4f5786f9c71d76e99
+2026-12-16T05:40:42.2788381Z Caching kotlin-dsl with path '/home/runner/.gradle/caches/*/kotlin-dsl/accessors/*/
+2026-12-16T05:40:42.2810218Z /home/runner/.gradle/caches/*/kotlin-dsl/scripts/*/' and cache key: gradle-kotlin-dsl-v1-cc68066939a17c04e42ffd9b06a02a8d
+2026-12-16T05:40:42.2939501Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/TVLauncher/TVLauncher --files-from manifest.txt --use-compress-program zstdmt
+2026-12-16T05:40:42.3105419Z Caching groovy-dsl with path '/home/runner/.gradle/caches/*/groovy-dsl/*/' and cache key: gradle-groovy-dsl-v1-571862c491b3f8e35c2103eb590b4c52
+2026-12-16T05:40:42.3770924Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches/jars-*/*/' and key: gradle-instrumented-jars-v1-2b1406f03e5d68e4f5786f9c71d76e99: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0WiQiawAAAABuIl34HD1bSKBq4FHdo2E4Q08xRURHRTI0MTgARWRnZQ==
+2026-12-16T05:40:42.3894357Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/TVLauncher/TVLauncher --files-from manifest.txt --use-compress-program zstdmt
+2026-12-16T05:40:42.4090765Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/TVLauncher/TVLauncher --files-from manifest.txt --use-compress-program zstdmt
+2026-12-16T05:40:42.4336705Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches/8.7/generated-gradle-jars/gradle-api-8.7.jar' and key: gradle-generated-gradle-jars-v1-d6d47bedd9337a0be6f3a426277e63ee: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0WiQiawAAAADIi1sTnntKQZqvGXT83AjrQ08xRURHRTI5MDkARWRnZQ==
+2026-12-16T05:40:42.4906022Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches/*/groovy-dsl/*/' and key: gradle-groovy-dsl-v1-571862c491b3f8e35c2103eb590b4c52: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0WiQiawAAAABNj89rp4MwTZnw/DiaSnskQ08xRURHRTE4MTcARWRnZQ==
+2026-12-16T05:40:42.5098570Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches/*/kotlin-dsl/accessors/*/
+/home/runner/.gradle/caches/*/kotlin-dsl/scripts/*/' and key: gradle-kotlin-dsl-v1-cc68066939a17c04e42ffd9b06a02a8d: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0WiQiawAAAAD+QNBBiGN7TZcArvVhCMHRU1RCRURHRTA2MTIARWRnZQ==
+2026-12-16T05:40:42.7006827Z Caching transforms with path '/home/runner/.gradle/caches/transforms-4/*/
+2026-12-16T05:40:42.7007613Z /home/runner/.gradle/caches/*/transforms/*/' and cache key: gradle-transforms-v1-b6aa2d361f6c6545ad56ee6b9fef7442
+2026-12-16T05:40:42.8059118Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/TVLauncher/TVLauncher --files-from manifest.txt --use-compress-program zstdmt
+2026-12-16T05:40:42.9339413Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/TVLauncher/TVLauncher --files-from manifest.txt --use-compress-program zstdmt
+2026-12-16T05:40:43.6352141Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches/modules-*/files-*/*/*/*/*' and key: gradle-dependencies-v1-e0fed437a3110ccf06fd6ca489ef0be0: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0WyQiawAAAAC2FrfgqTwiTbYw/92aFlIOQ08xRURHRTI0MTMARWRnZQ==
+2026-12-16T05:40:44.3993960Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches/transforms-4/*/
+/home/runner/.gradle/caches/*/transforms/*/' and key: gradle-transforms-v1-b6aa2d361f6c6545ad56ee6b9fef7442: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0XCQiawAAAADo0QhS2yl4Tp6wnoSpiUxSQ08xRURHRTI5MTkARWRnZQ==
+2026-12-16T05:40:44.7437238Z Caching Gradle User Home with cache key: gradle-home-v1|Linux|build[71a1b2e99a618dee0c9dec28c608d2a6]-5b2c9258b68e2fffbdf704966a0984ce44ea5ae3
+2026-12-16T05:40:44.7536928Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/TVLauncher/TVLauncher --files-from manifest.txt --use-compress-program zstdmt
+2026-12-16T05:40:44.8468349Z ##[warning]Failed to save cache entry with path '/home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle' and key: gradle-home-v1|Linux|build[71a1b2e99a618dee0c9dec28c608d2a6]-5b2c9258b68e2fffbdf704966a0984ce44ea5ae3: Error: <h2>Our services aren't available right now</h2><p>We're working to restore all services as soon as possible. Please check back soon.</p>0XCQiawAAAABodyKefp7cRZ82pX/TUrf9Q08xRURHRTI5MTYARWRnZQ==
+2026-12-16T05:40:44.8473196Z ##[endgroup]
+2026-12-16T05:40:44.8473694Z Generating Job Summary
+2026-12-16T05:40:44.8485924Z Completed post-action step

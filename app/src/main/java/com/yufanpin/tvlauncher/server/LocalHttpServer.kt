@@ -143,7 +143,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/upload" && method == "POST" -> handleUpload(writer, bodyBytes, query)
                 path == "/api/command" && method == "POST" -> handleCommand(writer, body)
                 path == "/api/shell" && method == "POST" -> handleShell(writer, body)
-                path == "/api/install/batch" && method == "POST" -> handleBatchInstall(writer, body)
+                path == "/api/install/batch" && method == "POST" -> handleBatchInstall(writer, bodyBytes, query)
                 path == "/api/install/status" -> handleInstallStatus(writer, query)
                 else -> respondJson(writer, "{\"error\":\"not found\"}", 404)
             }
