@@ -146,6 +146,7 @@ button.danger{background:var(--bad);color:#fff}
 </div>
 <div class="tabs">
   <div class="tab active" data-t="apps">应用管理</div>
+  <div class="tab" data-t="audit">应用审计</div>
   <div class="tab" data-t="weather">天气设置</div>
   <div class="tab" data-t="logs">实时日志</div>
   <div class="tab" data-t="cmd">远程指令与终端</div>
@@ -154,11 +155,6 @@ button.danger{background:var(--bad);color:#fff}
 </div>
 
 <div class="panel active" id="p-apps">
-  <div class="card">
-    <h2>应用使用时长 <button class="ghost sm" onclick="loadUsage(true)">刷新</button></h2>
-    <div id="usageBox">加载中…</div>
-    <div class="note">数据来自系统使用统计（UsageStats），按天聚合；点击某个应用可查看它自己的曲线。未 root 时需在系统设置里授予「使用情况访问权限」。</div>
-  </div>
   <div class="card">
     <h2>桌面显示的应用（最多 5 个）</h2>
     <div id="favList">加载中…</div>
@@ -173,6 +169,14 @@ button.danger{background:var(--bad);color:#fff}
     <input id="appSearch" class="app-search" placeholder="搜索应用名称或包名…" oninput="renderApps()">
     <div id="appList">加载中…</div>
     <div class="note">「加入桌面」把应用放进上面的 5 个位置；「隐藏」会让应用在桌面和全部应用面板里都不出现；「禁用」是可逆的强制停用（需 root），禁用后应用立即从桌面消失、图标变灰且无法启动，数据保留，随时可「启用」恢复。</div>
+  </div>
+</div>
+
+<div class="panel" id="p-audit">
+  <div class="card">
+    <h2>应用使用时长 <button class="ghost sm" onclick="loadUsage(true)">刷新</button></h2>
+    <div id="usageBox">加载中…</div>
+    <div class="note">数据来自系统使用统计（UsageStats），按天聚合；点击某个应用可查看它自己的曲线。未 root 时需在系统设置里授予「使用情况访问权限」。</div>
   </div>
 </div>
 
@@ -352,7 +356,8 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   document.getElementById('p-'+t.dataset.t).classList.add('active');
   if(t.dataset.t==='system'){loadFilePanel();loadRunning()}
   if(t.dataset.t==='cmd')checkTermRoot();
-  if(t.dataset.t==='apps')loadUsage();
+  if(t.dataset.t==='apps')loadApps();
+  if(t.dataset.t==='audit')loadUsage();
 });
 function doPair(){
   const code=document.getElementById('pairInput').value.trim();
