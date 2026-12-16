@@ -34,6 +34,8 @@ object ShellRunner {
         val reader: BufferedReader
         /** stderr 缓冲，由后台线程持续抽干 */
         val errPending: StringBuilder = StringBuilder()
+        /** stderr 是否已截断，保证提示只出现一次 */
+        @Volatile var errTruncated: Boolean = false
 
         init {
             process = Runtime.getRuntime().exec(arrayOf("su"))
@@ -47,13 +49,17 @@ object ShellRunner {
                         val line = err.readLine() ?: break
                         synchronized(errPending) {
                             // 上限保护：持续输出的命令（如死循环 echo）不能让内存无限增长
-                            if (errPending.length > 256 * 1024) {
-                                errPending.setLength(0)
-                                errPending.append("...(输出过多，已截断)\n")
+                            // 标志位保证截断提示只出现一次
+                            if (!errTruncated) {
+                                if (errPending.length > 256 * 1024) {
+                                    errTruncated = true
+                                    errPending.setLength(0)
+                                    errPending.append("...(输出过多，已截断)\n")
+                                } else {
+                                    errPending.append(line).append('\n')
+                                }
                             }
-                            errPending.append(line).append('\n')
-                        }
-                    }
+                        }                    }
                 } catch (_: Exception) {}
             }.apply { isDaemon = true }.start()
         }
@@ -139,6 +145,7 @@ object ShellRunner {
                 var exit = 0
                 var timedOut = false
                 var gotMarker = false
+                var truncated = false
                 var newCwd: String? = null
                 val deadline = System.currentTimeMillis() + timeoutMs
 
@@ -156,13 +163,17 @@ object ShellRunner {
                         gotMarker && newCwd == null && trimmed.startsWith("/") -> {
                             newCwd = trimmed
                         }
-                        else -> {
-                            // 输出上限保护：避免 cat 大文件把服务端内存打爆
+                    else -> {
+                        // 输出上限保护：避免 cat 大文件把服务端内存打爆
+                        // 用标志位保证截断提示只出现一次（长度判断会反复触发）
+                        if (!truncated) {
                             if (out.length < 512 * 1024) out.append(line).append('\n')
-                            else if (out.length < 512 * 1024 + 64) {
+                            else {
+                                truncated = true
                                 out.append("\n...(输出过多，已截断)\n")
                             }
                         }
+                    }
                     }
                     if (gotMarker && newCwd != null) break
                 }
