@@ -113,12 +113,12 @@
 
 | 页签 | 能做什么 |
 |---|---|
-| **应用管理** | ① 桌面 5 个应用：加入、移出、上移、下移；② 全部应用：搜索、加入桌面、隐藏/显示、**强制禁用/启用**（可逆，需 root）、卸载；③ 「允许遥控器呼出全部应用」开关；④「全部显示」一键取消所有隐藏。卸载后自动从桌面收藏位移除并从列表消失；禁用的应用从桌面隐藏但保留收藏位，启用后自动回到原位 |
+| **应用管理** | ⓪ **应用使用时长**：今日/近 7 天汇总 + 7 天曲线图（橙色=全部应用，点击应用切绿色单应用曲线），逐应用显示今日/7天/最近使用；① 桌面 5 个应用：加入、移出、上移、下移；② 全部应用：搜索、加入桌面、隐藏/显示、**强制禁用/启用**（可逆，需 root）、卸载；③ 「允许遥控器呼出全部应用」开关；④「全部显示」一键取消所有隐藏。卸载后自动从桌面收藏位移除并从列表消失；禁用的应用从桌面隐藏但保留收藏位，启用后自动回到原位 |
 | **天气设置** | 当前天气与未来 15 天预览、数据新鲜度提示；按中文名搜索城市（支持县级市）并切换，桌面立即更新 |
 | **实时日志** | 系统日志 `logcat`、内核日志 `dmesg`，**SSE 实时推送**（多标签页共享单个进程，不重复起 logcat），可清屏；页面关闭时自动断开流 |
 | **远程指令与终端** | ① 常用指令：打开系统设置、返回桌面、刷新桌面；② 终端：**完整 root 权限（uid=0）**，等价于电视上 `adb shell` 里执行 `su`——可挂载重写系统分区、修改系统属性、增删应用、读写 `/data`；**会话持久化**（`cd`/`export`/`alias`/变量跨命令保留，提示符显示当前目录）；支持管道 `|`、重定向 `>`、`&&`、后台 `&` 等完整 shell 语法；内置 `help`；超时可调（默认 30 秒）；↑/↓ 历史命令；「重置会话」可清空持久状态 |
 | **系统权限** | root 状态、是否系统应用、是否当前默认桌面、包名；「获取全部权限」「设为默认桌面」；「桌面常显后台地址与配对码」开关；「右上角显示设置按钮」开关 |
-| **存储与文件** | ① 资源占用条；② **APK 安装**（安装完成后临时 APK 自动删除；服务启动时自动清理上次残留；也可手动点「清理临时安装包」）：可一次选择多个 APK，**单个与多个完全同路**（同一文件框、同一按钮、同一队列、同一进度条）；上传并发、安装由服务端串行队列执行（避免 `pm install` 冲突），逐项显示进度条与百分比（上传 0→80% 为真实上传进度，排队 85%，安装 90% 显示条纹动画，完成 100%）；③ 目录浏览与跳转；④ 上传文件（选择 / 拖拽 / 页面内 Ctrl+V 粘贴）；⑤ 删除文件或文件夹（递归删除，带安全护栏）。桌面应用自身不支持在此安装（会中断安装队列） |
+| **存储与文件** | ⓪ **后台在线应用**：实时统计有进程存活的第三方应用（10 秒轮询），可停止单个应用；可设置数量上限（默认关闭），超限且出现新应用时按最久未使用淘汰（白名单/前台/5 分钟内用过的不杀）；① 资源占用条；② **APK 安装**（安装完成后临时 APK 自动删除；服务启动时自动清理上次残留；也可手动点「清理临时安装包」）：可一次选择多个 APK，**单个与多个完全同路**（同一文件框、同一按钮、同一队列、同一进度条）；上传并发、安装由服务端串行队列执行（避免 `pm install` 冲突），逐项显示进度条与百分比（上传 0→80% 为真实上传进度，排队 85%，安装 90% 显示条纹动画，完成 100%）；③ 目录浏览与跳转；④ 上传文件（选择 / 拖拽 / 页面内 Ctrl+V 粘贴）；⑤ 删除文件或文件夹（递归删除，带安全护栏）。桌面应用自身不支持在此安装（会中断安装队列） |
 
 删除的安全护栏：拒绝删除 `/`、`/sdcard`、`/data` 等根目录与一级目录，拒绝删除本应用自身的数据目录；删除后会用文件系统真实状态复核，共享挂载或只读分区会明确提示原因。
 
@@ -206,6 +206,10 @@ adb install -r app-debug.apk
 | GET | `/api/city/search?q=` | 城市名检索（返回候选与经纬度） |
 | POST | `/api/city` | `{"city":"会昌县","lat":...,"lon":...}` 切换城市 |
 | GET | `/api/logs?type=system\|kernel` | SSE 实时日志流（system=logcat / kernel=dmesg），多标签页共享单个进程 |
+| GET | `/api/usage?days=7` | 使用时长：`granted/totalTodayMs/totalWeekMs/totalDaily[date,ms]/items[{pkg,label,todayMs,weekMs,lastUsedAt,daily}]`，数据来自系统 UsageStats，5 分钟缓存 |
+| GET | `/api/running` | 后台在线第三方应用：`count/limit/limitEnabled/protected/items[{pkg,label,processes}]` |
+| POST | `/api/running/config` | `{"enabled":true,"max":8,"protected":[...]}` 设置数量上限与白名单（**默认关闭**） |
+| POST | `/api/running/kill` | `{"pkg":"..."}` 手动停止某个后台应用 |
 | GET | `/api/permissions` | root / 系统应用 / 默认桌面 / 包名 |
 | GET | `/api/storage` | 内存与磁盘占用 |
 | GET | `/api/files?path=/sdcard` | 目录列表（目录与文件分开返回） |
@@ -239,6 +243,9 @@ adb install -r app-debug.apk
 | `wallpaper_mode` | string | default | 壁纸模式（预留） |
 | `system_wallpaper_synced` | bool | false | 是否已把系统壁纸同步为桌面壁纸（开机防闪现旧壁纸） |
 | `auto_set_home` | bool | true | root 下是否自动设为默认桌面 |
+| `running_limit_enabled` | bool | false | 是否启用后台应用数量上限（**默认关闭**：淘汰会中断应用） |
+| `max_running_apps` | int | 8 | 后台在线应用上限（1~30） |
+| `protected_apps` | string set | 空 | 永不淘汰的白名单包名 |
 
 ---
 
@@ -259,12 +266,14 @@ TVLauncher/
 │     │  ├─ data/
 │     │  │  ├─ AppInfo.kt               # 应用模型（包名/名称/是否系统）
 │     │  │  ├─ AppRepository.kt         # 应用列表、启动入口（LAUNCHER 优先，回退 LEANBACK）
-│     │  │  └─ ConfigStore.kt           # SharedPreferences 配置封装
+│     │  │  ├─ ConfigStore.kt           # SharedPreferences 配置封装
+│     │  │  └─ UsageStatsStore.kt       # 系统使用时长统计（今日/7天/逐日曲线）
 │     │  ├─ server/
 │     │  │  ├─ LocalHttpServer.kt       # 后台 HTTP 服务与全部 /api 路由
 │     │  │  ├─ LocalServerService.kt    # 承载 HTTP 服务的前台服务
 │     │  │  ├─ WebPage.kt               # 后台页面（HTML/CSS/JS 全部内联，无前端框架）
 │     │  │  ├─ InstallQueue.kt          # APK 串行安装队列与临时文件清理
+│     │  │  ├─ RunningApps.kt           # 后台在线应用统计与 LRU 淘汰
 │     │  │  ├─ ShellRunner.kt           # 常驻 root shell 会话（终端）
 │     │  │  ├─ RootHelper.kt            # su 调用、root 检测、批量授权
 │     │  │  ├─ LogHub.kt                # 全局共享 logcat / dmesg 流（多订阅者复用）
@@ -308,6 +317,7 @@ TVLauncher/
 |---|---|
 | `INTERNET` / `ACCESS_NETWORK_STATE` / `ACCESS_WIFI_STATE` | 天气请求、取本机 IP、后台服务 |
 | `QUERY_ALL_PACKAGES` | 枚举已安装应用（Android 11+ 必需） |
+| `PACKAGE_USAGE_STATS`（特殊权限，非 manifest 声明） | 读取应用使用时长；root 下由 `appops set ... GET_USAGE_STATS allow` 自动授予，非 root 需用户手动开启 |
 | `RECEIVE_BOOT_COMPLETED` | 开机自启 |
 | `FOREGROUND_SERVICE` / `WAKE_LOCK` / `POST_NOTIFICATIONS` | 保活后台 HTTP 服务 |
 | `READ_LOGS` | 读取 logcat（非 root 常被系统拒绝） |
