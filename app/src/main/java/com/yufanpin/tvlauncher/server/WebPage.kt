@@ -90,7 +90,7 @@ button.danger{background:var(--bad);color:#fff}
 .term-in{display:flex;gap:8px;margin-top:8px}
 .term-in input{flex:1;font:13px/1.5 "SFMono-Regular",Consolas,monospace}
 .term-prompt{color:var(--acc);font:13px/1.5 "SFMono-Regular",Consolas,monospace;white-space:nowrap;align-self:center;max-width:40%;overflow:hidden;text-overflow:ellipsis}
-/* 批量安装 */
+/* 安装（单个与多个共用） */
 .install-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
 .install-row:last-child{border:none}
 .install-row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -638,7 +638,7 @@ function resetTermSession(){
    .catch(()=>termAppend('重置失败','errline'));
 }
 
-/* ===== 批量安装 ===== */
+/* ===== 安装（单个与多个共用） ===== */
 let BATCH_ITEMS=[],BATCH_POLL=null;
 function installBatchFiles(files){
   const list=document.getElementById('installList');list.innerHTML='';
@@ -653,7 +653,7 @@ function uploadBatchOne(it,idx){
   const fr=new FileReader();
   fr.onload=()=>{
     const xhr=new XMLHttpRequest();
-    xhr.open('POST','/api/install/batch?name='+encodeURIComponent(it.name));
+    xhr.open('POST','/api/install?name='+encodeURIComponent(it.name));
     xhr.setRequestHeader('X-Token',TOKEN);
     xhr.setRequestHeader('Content-Type','application/octet-stream');
     xhr.upload.onprogress=e=>{

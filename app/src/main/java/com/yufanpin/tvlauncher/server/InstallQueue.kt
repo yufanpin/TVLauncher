@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 
 /**
- * 批量 APK 安装队列。
+ * APK 安装队列（单个与多个共用同一入口）。
  *
  * Android 的 `pm install` 不能并发执行（并发会锁冲突导致安装失败），
  * 因此这里用单Worker串行消费队列；前端仍可一次性提交多个 APK，
@@ -37,7 +37,15 @@ object InstallQueue {
         val dir = File(context.cacheDir, "incoming")
         if (!dir.exists()) dir.mkdirs()
         val apk = File(dir, "${id}_$safeName")
-        apk.writeBytes(bytes)
+        // 写入与入队之间存在窗口期，登记为处理中，避免并发的清理把它删掉
+        markInFlight(apk.absolutePath)
+        try {
+            apk.writeBytes(bytes)
+        } catch (e: Exception) {
+            unmarkInFlight(apk.absolutePath)
+            try { apk.delete() } catch (_: Exception) {}
+            throw e
+        }
         val task = Task(id, safeName, apk)
         tasks[id] = task
         queue.offer(task)
@@ -77,7 +85,10 @@ object InstallQueue {
             task.result = "安装异常：${e.message}"
         } finally {
             // 安装完成后删除临时 APK，避免缓存堆积
-            try { task.apk.delete() } catch (_: Exception) {}
+            try {
+                unmarkInFlight(task.apk.absolutePath)
+                task.apk.delete()
+            } catch (_: Exception) {}
         }
     }
 

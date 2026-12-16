@@ -139,7 +139,6 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/storage" -> handleStorage(writer)
                 path == "/api/files" -> handleFiles(writer, query)
                 path == "/api/delete" && method == "POST" -> handleDelete(writer, body)
-                path == "/api/install" && method == "POST" -> handleInstall(writer, bodyBytes, query)
                 path == "/api/upload" && method == "POST" -> handleUpload(writer, bodyBytes, query)
                 path == "/api/command" && method == "POST" -> handleCommand(writer, body)
                 path == "/api/shell" && method == "POST" -> handleShell(writer, body)
@@ -147,7 +146,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                     ShellRunner.reset()
                     respondJson(writer, "{\"ok\":true}")
                 }
-                path == "/api/install/batch" && method == "POST" -> handleBatchInstall(writer, bodyBytes, query)
+                path == "/api/install" && method == "POST" -> handleBatchInstall(writer, bodyBytes, query)
                 path == "/api/install/status" -> handleInstallStatus(writer, query)
                 path == "/api/install/cleanup" && method == "POST" -> {
                     // 手动清理：强制删除所有非排队中的临时包（队列中的正在安装，不能删）
@@ -666,44 +665,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         respondJson(writer, o.toString())
     }
 
-    private fun handleInstall(writer: BufferedWriter, bytes: ByteArray, query: Map<String, String>) {
-        val o = JSONObject()
-        var apk: File? = null
-        try {
-            if (bytes.isEmpty()) {
-                o.put("ok", false).put("result", "APK 文件为空")
-                respondJson(writer, o.toString()); return
-            }
-            val dir = File(context.cacheDir, "incoming")
-            if (!dir.exists()) dir.mkdirs()
-            val name = (query["name"] ?: "upload.apk").replace(Regex("[^A-Za-z0-9._-]"), "_")
-            apk = File(dir, name)
-            // 登记为处理中，避免并发的"清理临时安装包"把它删掉
-            InstallQueue.markInFlight(apk.absolutePath)
-            apk.writeBytes(bytes)
-            val result = if (RootHelper.isRootAvailable()) {
-                val out = RootHelper.runRoot("pm install -r -g ${apk.absolutePath}")
-                if (out.contains("Success", true)) "安装成功：$name" else "安装失败：$out"
-            } else {
-                "设备未 root，无法静默安装；请先在「系统权限」获取 root"
-            }
-            o.put("ok", result.contains("成功"))
-            o.put("result", result)
-        } catch (e: Exception) {
-            o.put("ok", false).put("result", "安装异常：${e.message}")
-        } finally {
-            // 安装完成（无论成功失败）都删除临时 APK，避免缓存堆积占用存储
-            try {
-                apk?.let {
-                    InstallQueue.unmarkInFlight(it.absolutePath)
-                    it.delete()
-                }
-            } catch (_: Exception) {}
-        }
-        respondJson(writer, o.toString())
-    }
-
-    /** 批量安装：接收单个 APK 入队，返回任务 ID；前端并发上传多个，服务端串行安装 */
+    /** 统一安装入口：接收单个 APK 入队，返回任务 ID。单个与多个共用此接口，服务端串行安装 */
     private fun handleBatchInstall(writer: BufferedWriter, bytes: ByteArray, query: Map<String, String>) {
         val o = JSONObject()
         try {
@@ -712,11 +674,11 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 respondJson(writer, o.toString()); return
             }
             val name = (query["name"] ?: "upload.apk")
-            // 批量安装桌面自身会杀掉后台服务进程、中断整个队列，
-            // 且覆盖安装后用旧签名无法回滚。引导用户走单文件安装或手动更新
+            // 安装桌面自身会杀掉后台服务进程、中断整个安装队列，
+            // 且覆盖安装后用旧签名无法回滚。引导用户手动更新
             if (name.contains(context.packageName, ignoreCase = true) ||
                 name.contains("tvlauncher", ignoreCase = true)) {
-                o.put("ok", false).put("result", "桌面应用自身不支持批量安装（会中断安装队列），请用单文件安装或手动更新")
+                o.put("ok", false).put("result", "桌面应用自身不支持在此安装（会中断安装队列），请手动更新")
                 respondJson(writer, o.toString()); return
             }
             val id = InstallQueue.enqueue(context, name, bytes)
