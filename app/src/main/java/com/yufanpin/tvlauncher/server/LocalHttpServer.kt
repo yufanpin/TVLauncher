@@ -142,6 +142,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/install" && method == "POST" -> handleInstall(writer, bodyBytes, query)
                 path == "/api/upload" && method == "POST" -> handleUpload(writer, bodyBytes, query)
                 path == "/api/command" && method == "POST" -> handleCommand(writer, body)
+                path == "/api/shell" && method == "POST" -> handleShell(writer, body)
+                path == "/api/install/batch" && method == "POST" -> handleBatchInstall(writer, body)
+                path == "/api/install/status" -> handleInstallStatus(writer, query)
                 else -> respondJson(writer, "{\"error\":\"not found\"}", 404)
             }
         } catch (e: Exception) {
@@ -666,6 +669,35 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         respondJson(writer, o.toString())
     }
 
+    /** 批量安装：接收单个 APK 入队，返回任务 ID；前端并发上传多个，服务端串行安装 */
+    private fun handleBatchInstall(writer: BufferedWriter, bytes: ByteArray, query: Map<String, String>) {
+        val o = JSONObject()
+        try {
+            if (bytes.isEmpty()) {
+                o.put("ok", false).put("result", "APK 文件为空")
+                respondJson(writer, o.toString()); return
+            }
+            val name = (query["name"] ?: "upload.apk")
+            val id = InstallQueue.enqueue(context, name, bytes)
+            o.put("ok", true).put("id", id).put("name", name)
+        } catch (e: Exception) {
+            o.put("ok", false).put("result", "入队失败：${e.message}")
+        }
+        respondJson(writer, o.toString())
+    }
+
+    /** 批量安装进度查询 */
+    private fun handleInstallStatus(writer: BufferedWriter, query: Map<String, String>) {
+        try {
+            val o = JSONObject()
+                .put("tasks", InstallQueue.snapshot())
+                .put("root", RootHelper.isRootAvailable())
+            respondJson(writer, o.toString())
+        } catch (e: Exception) {
+            respondJson(writer, JSONObject().put("error", e.message).toString())
+        }
+    }
+
     private fun handleUpload(writer: BufferedWriter, bytes: ByteArray, query: Map<String, String>) {
         val o = JSONObject()
         try {
@@ -772,6 +804,23 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             }
         } catch (e: Exception) { result = "执行失败：${e.message}" }
         respondJson(writer, JSONObject().put("result", result).toString())
+    }
+
+    /** Web 后台终端：执行命令并返回输出 */
+    private fun handleShell(writer: BufferedWriter, body: String) {
+        try {
+            val j = JSONObject(body)
+            val cmd = j.optString("cmd", "")
+            val r = ShellRunner.execute(cmd)
+            val o = JSONObject()
+                .put("output", r.output)
+                .put("exit", r.exitCode)
+                .put("timedOut", r.timedOut)
+                .put("denied", r.denied)
+            respondJson(writer, o.toString())
+        } catch (e: Exception) {
+            respondJson(writer, JSONObject().put("output", "请求解析失败：${e.message}").put("exit", -1).toString())
+        }
     }
 
     private fun handleLogs(writer: BufferedWriter, socket: Socket, query: Map<String, String>) {

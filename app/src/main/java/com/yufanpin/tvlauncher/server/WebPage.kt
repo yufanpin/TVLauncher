@@ -78,6 +78,23 @@ button.danger{background:var(--bad);color:#fff}
 .upbar{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
 .upinfo{font-size:12px;color:var(--sub)}
 .upinfo b{color:var(--acc);font-family:"SFMono-Regular",Consolas,monospace;font-weight:600}
+/* 终端 */
+.termbox{background:#07080b;border:1px solid var(--line);border-radius:8px;height:360px;overflow:auto;padding:10px;font:12px/1.6 "SFMono-Regular",Consolas,monospace;white-space:pre-wrap;word-break:break-all;color:#d6dbe4}
+.termbox .cmdline{color:var(--acc)}
+.termbox .errline{color:var(--bad)}
+.term-in{display:flex;gap:8px;margin-top:8px}
+.term-in input{flex:1;font:13px/1.5 "SFMono-Regular",Consolas,monospace}
+/* 批量安装 */
+.install-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
+.install-row:last-child{border:none}
+.install-row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.install-row .bar{width:120px;height:7px;background:#0d0f13;border-radius:5px;overflow:hidden;flex:none}
+.install-row .bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+.install-row .bar i.run{background:var(--acc)}
+.install-row .bar i.fail{background:var(--bad)}
+.install-row .st{width:88px;text-align:right;color:var(--sub);flex:none;font-size:12px}
+.install-row .st.ok{color:var(--ok)}
+.install-row .st.bad{color:var(--bad)}
 .dropzone{margin-top:10px;border:1px dashed var(--line);border-radius:10px;padding:16px;text-align:center;color:var(--sub);font-size:12px;transition:.15s}
 .dropzone.hot{border-color:var(--acc);color:var(--acc);background:#221d14}
 .sw{position:relative;display:inline-block;width:48px;height:26px;flex:none;margin-left:auto}
@@ -107,6 +124,8 @@ button.danger{background:var(--bad);color:#fff}
   <div class="tab" data-t="weather">天气设置</div>
   <div class="tab" data-t="logs">实时日志</div>
   <div class="tab" data-t="cmd">远程指令</div>
+  <div class="tab" data-t="term">终端</div>
+  <div class="tab" data-t="install">批量安装</div>
   <div class="tab" data-t="perms">系统权限</div>
   <div class="tab" data-t="system">存储与文件</div>
 </div>
@@ -168,7 +187,34 @@ button.danger{background:var(--bad);color:#fff}
       <button onclick="cmd('home')">返回桌面</button>
       <button onclick="cmd('refresh')">刷新桌面</button>
     </div>
-    <div class="note">卸载应用请用「应用管理」里每个应用右侧的卸载按钮。</div>
+    <div class="note">卸载应用请用「应用管理」里每个应用右侧的卸载按钮。需要任意 shell 命令请用「终端」面板。</div>
+  </div>
+</div>
+
+<div class="panel" id="p-term">
+  <div class="card">
+    <h2>终端 <span id="termRoot" class="badge">检测中…</span>
+      <button class="ghost sm" style="float:right" onclick="clearTerm()">清屏</button></h2>
+    <div class="termbox" id="termBox">客厅桌面终端 · 以 root 权限执行 · 单条命令超时 10 秒
+输入 help 查看可用命令提示。
+</div>
+    <div class="term-in">
+      <input id="termInput" placeholder="输入命令，如 pm list packages -3" onkeydown="if(event.key==='Enter')runTerm()">
+      <button onclick="runTerm()">执行</button>
+    </div>
+    <div class="note">↑/↓ 切换历史命令。交互式命令（sh/vim/top 等）与 reboot 被禁止。命令在本机 su 下执行，仅局域网可访问。</div>
+  </div>
+</div>
+
+<div class="panel" id="p-install">
+  <div class="card">
+    <h2>批量安装 APK <button class="ghost sm" onclick="clearFinishedInstalls()">清除已完成</button></h2>
+    <div class="file-row">
+      <input type="file" id="batchApkFiles" accept=".apk" multiple>
+      <button onclick="installBatch()">开始批量安装</button>
+    </div>
+    <div class="note">可一次选择多个 APK。上传并发进行，安装由服务端串行执行（避免 pm install 冲突）。进度实时刷新。</div>
+    <div id="installList" style="margin-top:12px"><div class="note">尚未选择文件</div></div>
   </div>
 </div>
 
@@ -265,6 +311,7 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   t.classList.add('active');
   document.getElementById('p-'+t.dataset.t).classList.add('active');
   if(t.dataset.t==='system')loadFilePanel();
+  if(t.dataset.t==='term')checkTermRoot();
 });
 function doPair(){
   const code=document.getElementById('pairInput').value.trim();
@@ -487,6 +534,109 @@ function installApk(){
   };
   fr.onerror=()=>toast('读取文件失败');
   fr.readAsArrayBuffer(f);
+}
+
+/* ===== 终端 ===== */
+let TERM_HISTORY=[],TERM_IDX=-1;
+function termAppend(text,cls){
+  const b=document.getElementById('termBox');
+  const d=document.createElement('div');if(cls)d.className=cls;d.textContent=text;
+  b.appendChild(d);b.scrollTop=b.scrollHeight;
+  if(b.childNodes.length>600)b.removeChild(b.firstChild);
+}
+function clearTerm(){document.getElementById('termBox').innerHTML=''}
+function runTerm(){
+  const inp=document.getElementById('termInput');
+  const cmd=inp.value.trim();if(!cmd)return;
+  TERM_HISTORY.push(cmd);TERM_IDX=TERM_HISTORY.length;
+  inp.value='';
+  termAppend('$ '+cmd,'cmdline');
+  api('/api/shell',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({cmd})})
+   .then(r=>r.json()).then(d=>{
+     if(d.denied){termAppend(d.output,'errline');return}
+     termAppend(d.output||'(无输出)');
+     if(d.timedOut)termAppend('[已超时终止]','errline');
+   })
+   .catch(e=>termAppend('请求失败：'+e,'errline'));
+}
+document.addEventListener('keydown',e=>{
+  if(document.activeElement&&document.activeElement.id==='termInput'){
+    if(e.key==='ArrowUp'&&TERM_IDX>0){TERM_IDX--;document.getElementById('termInput').value=TERM_HISTORY[TERM_IDX];e.preventDefault()}
+    if(e.key==='ArrowDown'&&TERM_IDX<TERM_HISTORY.length-1){TERM_IDX++;document.getElementById('termInput').value=TERM_HISTORY[TERM_IDX];e.preventDefault()}
+  }
+});
+function checkTermRoot(){
+  api('/api/install/status').then(r=>r.json()).then(d=>{
+    document.getElementById('termRoot').textContent=d.root?'root 就绪':'无 root';
+  }).catch(()=>{});
+}
+
+/* ===== 批量安装 ===== */
+let BATCH_ITEMS=[],BATCH_POLL=null;
+function installBatch(){
+  const files=Array.prototype.slice.call(document.getElementById('batchApkFiles').files||[]);
+  if(!files.length){toast('请先选择 APK 文件');return}
+  const list=document.getElementById('installList');list.innerHTML='';
+  BATCH_ITEMS=files.map(f=>({name:f.name,file:f,uploadPct:0,status:'uploading',result:'',id:null}));
+  renderInstallList();
+  // 并发上传，服务端串行安装
+  BATCH_ITEMS.forEach((it,idx)=>uploadBatchOne(it,idx));
+  if(BATCH_POLL)clearInterval(BATCH_POLL);
+  BATCH_POLL=setInterval(pollInstallStatus,1000);
+}
+function uploadBatchOne(it,idx){
+  const fr=new FileReader();
+  fr.onload=()=>{
+    const xhr=new XMLHttpRequest();
+    xhr.open('POST','/api/install/batch?name='+encodeURIComponent(it.name));
+    xhr.setRequestHeader('X-Token',TOKEN);
+    xhr.setRequestHeader('Content-Type','application/octet-stream');
+    xhr.upload.onprogress=e=>{
+      if(e.lengthComputable){it.uploadPct=Math.round(e.loaded/e.total*100);renderInstallList()}
+    };
+    xhr.onload=()=>{
+      try{const d=JSON.parse(xhr.responseText);if(d.ok){it.id=d.id;it.status='queued'}else{it.status='failed';it.result=d.result||'上传失败'}}
+      catch(err){it.status='failed';it.result='响应解析失败'}
+      renderInstallList();
+    };
+    xhr.onerror=()=>{it.status='failed';it.result='上传失败';renderInstallList()};
+    xhr.send(fr.result);
+  };
+  fr.onerror=()=>{it.status='failed';it.result='读取文件失败';renderInstallList()};
+  fr.readAsArrayBuffer(it.file);
+}
+function pollInstallStatus(){
+  const active=BATCH_ITEMS.some(x=>x.status!=='success'&&x.status!=='failed');
+  if(!active){if(BATCH_POLL){clearInterval(BATCH_POLL);BATCH_POLL=null}toast('批量安装已完成');return}
+  api('/api/install/status').then(r=>r.json()).then(d=>{
+    const map={};(d.tasks||[]).forEach(t=>map[t.id]=t);
+    let changed=false;
+    BATCH_ITEMS.forEach(it=>{
+      if(!it.id)return;
+      const t=map[it.id];if(!t)return;
+      if(t.status!==it.status){it.status=t.status;changed=true}
+      if(t.result&&t.result!==it.result){it.result=t.result;changed=true}
+    });
+    if(changed)renderInstallList();
+  }).catch(()=>{});
+}
+function renderInstallList(){
+  const list=document.getElementById('installList');
+  const label={uploading:'上传中',queued:'排队中',installing:'安装中',success:'成功',failed:'失败'};
+  list.innerHTML=BATCH_ITEMS.map(it=>{
+    const pct=it.status==='uploading'?it.uploadPct:(it.status==='queued'?5:(it.status==='installing'?70:(it.status==='success'?100:0)));
+    const cls=it.status==='success'?'ok':(it.status==='failed'?'bad':'');
+    const barCls=it.status==='failed'?'fail':(it.status==='success'?'':'run');
+    const detail=it.result?('<div class="note" style="margin:0">'+esc(it.result)+'</div>'):'';
+    return '<div class="install-row"><span class="nm">'+esc(it.name)+'</span>'+
+      '<span class="bar"><i class="'+barCls+'" style="width:'+pct+'%"></i></span>'+
+      '<span class="st '+cls+'">'+label[it.status]+'</span></div>'+detail;
+  }).join('');
+}
+function clearFinishedInstalls(){
+  BATCH_ITEMS=BATCH_ITEMS.filter(x=>x.status!=='success'&&x.status!=='failed');
+  renderInstallList();
 }
 function trimSlash(p){while(p.length>1&&p.charAt(p.length-1)==='/')p=p.slice(0,p.length-1);return p}
 function pjoin(a,b){const base=trimSlash(a);return base==='/'?('/'+b):(base+'/'+b)}
