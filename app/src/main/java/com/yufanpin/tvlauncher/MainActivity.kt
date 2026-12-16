@@ -663,8 +663,12 @@ class MainActivity : AppCompatActivity() {
             val icons = HashMap<String, android.graphics.drawable.Drawable?>()
             val stale = mutableListOf<String>()
             val disabled = mutableListOf<String>()
+            // 被隐藏的应用不应出现在桌面。完整路径已过滤 hidden，
+            // 快速路径若不过滤会出现"先显示再消失"的闪烁
+            val hidden = ConfigStore.hiddenApps
             for (pkg in favPkgs) {
                 try {
+                    if (hidden.contains(pkg)) continue
                     // 校验"是否仍然可用"：应用被卸载（pm uninstall -k 保留数据）后
                     // getApplicationInfo 仍能查到，只靠它判断会把已卸载的应用留在桌面上
                     if (!AppRepository.isAvailable(this, pkg)) {
