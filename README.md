@@ -131,7 +131,7 @@
 ## 三、系统集成
 
 - **默认桌面**：Manifest 声明 `category.HOME`；已 root 且 `auto_set_home` 为真时，应用启动后自动把自己设为默认桌面（`cmd package set-home-activity`）
-- **开机壁纸同步**：首次启动会把系统静态壁纸设置成与桌面背景同一张图（`SET_WALLPAPER`，仅执行一次）。否则开机时 SystemUI 会先绘制系统壁纸——若设备之前用过别的桌面，那里残留的是旧桌面的壁纸，桌面窗口起来前会闪现一瞬
+- **不修改系统壁纸**：开机时 SystemUI 显示用户自己的系统壁纸，桌面窗口起来后由主题 `windowBackground` 显示本桌面壁纸。不覆盖用户的系统壁纸——系统壁纸与桌面背景的裁剪策略不同（viewport 缩放 vs FIT_CENTER），非 16:9 屏幕上强行对齐反而会导致过渡错位
 - **城市切换实时生效（两端同步）**：Web 后台切换天气城市后 → 立即通知桌面重新拉取（桌面同步更新，无需等下一个刷新周期或重启）→ 后台前端轮询直到返回的城市与所选城市一致后再渲染 → 服务端把新数据写回本地缓存，保证后台与桌面读到同一份数据，温度、天气现象、城市、预报完全一致
 
 - **开机无缝过渡**：① 主题 `windowBackground` 设为壁纸（系统拉起 Activity 时会先用它画"启动窗口"，设成黑色就会出现"壁纸之后黑屏一段"）；② 窗口声明 `FLAG_SHOW_WALLPAPER`，窗口 surface 出现前系统壁纸继续垫底；③ 应用列表/图标/天气等耗时初始化移到首帧之后
@@ -241,7 +241,7 @@ adb install -r app-debug.apk
 | `pair_code` | string | 空 | 6 位配对码（首次启动生成） |
 | `admin_token` | string | 空 | 后台访问令牌 |
 | `wallpaper_mode` | string | default | 壁纸模式（预留） |
-| `system_wallpaper_synced` | bool | false | 是否已把系统壁纸同步为桌面壁纸（开机防闪现旧壁纸） |
+| `system_wallpaper_synced` | bool | false | **已废弃**，仅兼容旧配置数据，代码不再使用 |
 | `auto_set_home` | bool | true | root 下是否自动设为默认桌面 |
 | `running_limit_enabled` | bool | false | 是否启用后台应用数量上限（**默认关闭**：淘汰会中断应用） |
 | `max_running_apps` | int | 8 | 后台在线应用上限（1~30） |
@@ -322,6 +322,7 @@ TVLauncher/
 | `FOREGROUND_SERVICE` / `WAKE_LOCK` / `POST_NOTIFICATIONS` | 保活后台 HTTP 服务 |
 | `READ_LOGS` | 读取 logcat（非 root 常被系统拒绝） |
 | `READ/WRITE_EXTERNAL_STORAGE` | 文件浏览与上传 |
+| （已移除 `SET_WALLPAPER`） | 旧版曾用它覆盖系统壁纸，现不再修改用户系统壁纸 |
 | `CALL_PHONE`、`CAMERA`、`READ_CONTACTS`、定位等 | 仅用于「获取全部权限」时批量授予其他应用，本应用自身不使用 |
 
 ---

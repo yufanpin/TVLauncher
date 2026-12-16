@@ -42,7 +42,7 @@ gh run download -R yufanpin/TVLauncher <id> --name tvlauncher-apk --dir temp/apk
 
 ```
 app/src/main/java/com/yufanpin/tvlauncher/
-├─ LauncherApp.kt          Application 入口：ConfigStore.init、root 下自动设默认桌面、壁纸同步
+├─ LauncherApp.kt          Application 入口：ConfigStore.init、root 下自动设默认桌面、使用统计权限自动授予（不修改系统壁纸）
 ├─ MainActivity.kt         ★桌面 UI 全部逻辑（1219 行）：布局/焦点/天气卡/应用行/全部应用面板
 ├─ BootReceiver.kt         开机自启 LocalServerService
 ├─ PackageChangeReceiver.kt 安装/卸载广播 → 刷新桌面（动态注册，见 MainActivity.onStart）
@@ -191,7 +191,7 @@ echo "$TOKEN" > temp/token.txt
 
 ## 8. 当前功能基线（供判断「新增」还是「修改」）
 
-桌面：5 收藏位 + 遥控器焦点/导航、全部应用面板（6列网格）、天气卡（当前 + 5 天）、时钟、设置胶囊、root 自动设默认桌面、壁纸同步防闪。
+桌面：5 收藏位 + 遥控器焦点/导航、全部应用面板（6列网格）、天气卡（当前 + 5 天）、时钟、设置胶囊、root 自动设默认桌面。注意：不覆盖系统壁纸（历史版本曾覆盖，因非 16:9 屏幕裁剪策略不一致已移除）。
 
 后台 6 个 tab：应用管理（收藏顺序/加入移出/隐藏显示/禁用启用/卸载）、天气设置（城市检索切换）、实时日志（SSE 双流）、远程指令与终端（常驻 root shell + 白名单命令）、系统权限（root/系统应用/默认桌面/批量授权）、存储与文件（容量表/浏览/上传/删除/APK 批量安装/清理）。
 

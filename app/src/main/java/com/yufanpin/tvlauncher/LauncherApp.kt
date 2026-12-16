@@ -1,8 +1,6 @@
 package com.yufanpin.tvlauncher
 
 import android.app.Application
-import android.app.WallpaperManager
-import android.graphics.BitmapFactory
 import com.yufanpin.tvlauncher.data.ConfigStore
 import com.yufanpin.tvlauncher.server.RootHelper
 
@@ -24,32 +22,10 @@ class LauncherApp : Application() {
                 }
             } catch (_: Exception) {}
         }.apply { isDaemon = true }.start()
-        syncSystemWallpaper()
-    }
-
-    /**
-     * 把系统壁纸同步成本应用的桌面壁纸（仅首次执行一次）。
-     * 开机时 SystemUI 会先绘制系统静态壁纸，桌面窗口起来前会露出一瞬；
-     * 本应用不设置系统壁纸的话，那里残留的是旧桌面的壁纸——即"开机闪现旧桌面壁纸"。
-     * 同步后系统壁纸与桌面背景为同一张图，开机过渡无缝。
-     */
-    private fun syncSystemWallpaper() {
-        if (ConfigStore.systemWallpaperSynced) return
-        Thread {
-            try {
-                val bmp = BitmapFactory.decodeResource(resources, R.drawable.wallpaper) ?: return@Thread
-                val wm = WallpaperManager.getInstance(this)
-                // 显式给出裁剪区（整张壁纸），确保系统壁纸按屏幕原样渲染，
-                // 与桌面内绘制的背景完全一致，开机过渡无缝
-                wm.setBitmap(
-                    bmp,
-                    android.graphics.Rect(0, 0, bmp.width, bmp.height),
-                    true,
-                    WallpaperManager.FLAG_SYSTEM
-                )
-                bmp.recycle()
-                ConfigStore.systemWallpaperSynced = true
-            } catch (_: Exception) {}
-        }.apply { isDaemon = true }.start()
+        // 注意：不再替换系统壁纸。桌面背景由主题 windowBackground 提供，
+        // 开机过渡时 SystemUI 显示用户自己的系统壁纸，桌面窗口起来后显示本应用壁纸。
+        // 历史版本曾调用 WallpaperManager.setBitmap 覆盖系统壁纸，已移除：
+        // 系统壁纸的裁剪策略（viewport 缩放）与 windowBackground 的 FIT_CENTER 不同，
+        // 非 16:9 屏幕上会导致过渡错位，且覆盖用户壁纸本身也不合适。
     }
 }

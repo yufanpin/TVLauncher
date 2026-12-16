@@ -103,7 +103,7 @@ object ConfigStore {
         get() { ensure(); return prefs.getBoolean("auto_set_home", true) }
         set(value) { ensure(); prefs.edit().putBoolean("auto_set_home", value).apply() }
 
-    /** 是否已把系统壁纸同步成本应用的桌面壁纸（开机闪现旧壁纸的一次性修复） */
+    /** 【已废弃，仅为兼容旧配置保留，代码不再读写】旧版曾用它标记是否已覆盖系统壁纸 */
     var systemWallpaperSynced: Boolean
         get() { ensure(); return prefs.getBoolean("system_wallpaper_synced", false) }
         set(value) { ensure(); prefs.edit().putBoolean("system_wallpaper_synced", value).apply() }
