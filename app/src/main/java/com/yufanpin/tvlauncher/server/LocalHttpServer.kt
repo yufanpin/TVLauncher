@@ -905,23 +905,30 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             }
             stream = if (type == "kernel") LogReader.startKernel(send, end) else LogReader.startSystem(send, end)
             // 保持连接直到客户端断开。
-            // 断开检测靠"心跳写入"：浏览器关闭连接后，inputStream.available() 始终为 0，
-            // 只读不写永远发现不了断开，线程会一直挂着（泄漏）。
-            // 每 15 秒写一条 SSE 注释行，写失败即代表对端已断开。
+            // 断开检测必须靠"读"：浏览器关闭 EventSource 时是优雅关闭(发 FIN)，
+            // 此时写仍可能成功（缓冲区未满），而读会返回 -1（EOF）。
+            // 只靠 available() 判断永远发现不了断开，线程会一直挂着造成泄漏。
+            // 这里用 2 秒读超时做轮询：读超时=客户端还在，超时前读到 -1=已断开。
+            try { socket.soTimeout = 2_000 } catch (_: Exception) {}
             var lastBeat = System.currentTimeMillis()
-            var alive = true
-            while (alive && !socket.isClosed) {
-                try { Thread.sleep(1000) } catch (_: Exception) { break }
+            while (!socket.isClosed) {
+                var closed = false
+                try {
+                    val b = socket.inputStream.read()
+                    if (b == -1) closed = true   // EOF：客户端已关闭连接
+                } catch (e: java.net.SocketTimeoutException) {
+                    // 2 秒内无数据，属正常情况，继续
+                } catch (_: Exception) {
+                    closed = true
+                }
+                if (closed) break
                 val now = System.currentTimeMillis()
-                if (now - lastBeat >= 3_000L) {
+                if (now - lastBeat >= 15_000L) {
                     lastBeat = now
                     try {
                         writer.write(": ping\n\n")
                         writer.flush()
-                    } catch (_: Exception) {
-                        // 写入失败 = 客户端已断开
-                        alive = false
-                    }
+                    } catch (_: Exception) { break }
                 }
             }
         } catch (e: Exception) {
