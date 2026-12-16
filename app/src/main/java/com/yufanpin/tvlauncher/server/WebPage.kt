@@ -123,9 +123,7 @@ button.danger{background:var(--bad);color:#fff}
   <div class="tab active" data-t="apps">应用管理</div>
   <div class="tab" data-t="weather">天气设置</div>
   <div class="tab" data-t="logs">实时日志</div>
-  <div class="tab" data-t="cmd">远程指令</div>
-  <div class="tab" data-t="term">终端</div>
-  <div class="tab" data-t="install">批量安装</div>
+  <div class="tab" data-t="cmd">远程指令与终端</div>
   <div class="tab" data-t="perms">系统权限</div>
   <div class="tab" data-t="system">存储与文件</div>
 </div>
@@ -187,11 +185,8 @@ button.danger{background:var(--bad);color:#fff}
       <button onclick="cmd('home')">返回桌面</button>
       <button onclick="cmd('refresh')">刷新桌面</button>
     </div>
-    <div class="note">卸载应用请用「应用管理」里每个应用右侧的卸载按钮。需要任意 shell 命令请用「终端」面板。</div>
+    <div class="note">卸载应用请用「应用管理」里每个应用右侧的卸载按钮。</div>
   </div>
-</div>
-
-<div class="panel" id="p-term">
   <div class="card">
     <h2>终端 <span id="termRoot" class="badge">检测中…</span>
       <button class="ghost sm" style="float:right" onclick="clearTerm()">清屏</button></h2>
@@ -203,18 +198,6 @@ button.danger{background:var(--bad);color:#fff}
       <button onclick="runTerm()">执行</button>
     </div>
     <div class="note">↑/↓ 切换历史命令。交互式命令（sh/vim/top 等）与 reboot 被禁止。命令在本机 su 下执行，仅局域网可访问。</div>
-  </div>
-</div>
-
-<div class="panel" id="p-install">
-  <div class="card">
-    <h2>批量安装 APK <button class="ghost sm" onclick="clearFinishedInstalls()">清除已完成</button></h2>
-    <div class="file-row">
-      <input type="file" id="batchApkFiles" accept=".apk" multiple>
-      <button onclick="installBatch()">开始批量安装</button>
-    </div>
-    <div class="note">可一次选择多个 APK。上传并发进行，安装由服务端串行执行（避免 pm install 冲突）。进度实时刷新。</div>
-    <div id="installList" style="margin-top:12px"><div class="note">尚未选择文件</div></div>
   </div>
 </div>
 
@@ -245,12 +228,13 @@ button.danger{background:var(--bad);color:#fff}
     <div id="storageBox">加载中…</div>
   </div>
   <div class="card">
-    <h2>安装应用（上传 APK）</h2>
+    <h2>安装应用（上传 APK） <button class="ghost sm" onclick="clearFinishedInstalls()">清除已完成</button></h2>
     <div class="file-row">
-      <input type="file" id="apkFile" accept=".apk">
+      <input type="file" id="apkFile" accept=".apk" multiple>
       <button onclick="installApk()">上传并安装</button>
     </div>
-    <div class="note">设备已 root 时静默安装，无需在电视上确认；安装后如未出现在应用管理，点一次刷新。</div>
+    <div class="note">可一次选择多个 APK。设备已 root 时静默安装，无需在电视上确认；上传并发进行、安装串行执行（避免 pm install 冲突），进度实时刷新。安装后如未出现在应用管理，点一次刷新。</div>
+    <div id="installList" style="margin-top:12px"></div>
   </div>
   <div class="card">
     <h2>文件浏览与上传 <button class="ghost sm" onclick="refreshDir()">刷新</button></h2>
@@ -311,7 +295,7 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   t.classList.add('active');
   document.getElementById('p-'+t.dataset.t).classList.add('active');
   if(t.dataset.t==='system')loadFilePanel();
-  if(t.dataset.t==='term')checkTermRoot();
+  if(t.dataset.t==='cmd')checkTermRoot();
 });
 function doPair(){
   const code=document.getElementById('pairInput').value.trim();
@@ -522,8 +506,13 @@ function loadStorage(){
   }).catch(()=>{document.getElementById('storageBox').innerHTML='<div class="note">读取失败</div>'});
 }
 function installApk(){
-  const f=document.getElementById('apkFile').files[0];
-  if(!f){toast('请先选择 APK 文件');return}
+  const files=Array.prototype.slice.call(document.getElementById('apkFile').files||[]);
+  if(!files.length){toast('请先选择 APK 文件');return}
+  if(files.length===1){installSingleApk(files[0]);return}
+  installBatchFiles(files);
+}
+/* 单个 APK：走原有单文件接口（立即安装并返回结果） */
+function installSingleApk(f){
   toast('上传安装中…');
   const fr=new FileReader();
   fr.onload=()=>{
@@ -574,9 +563,7 @@ function checkTermRoot(){
 
 /* ===== 批量安装 ===== */
 let BATCH_ITEMS=[],BATCH_POLL=null;
-function installBatch(){
-  const files=Array.prototype.slice.call(document.getElementById('batchApkFiles').files||[]);
-  if(!files.length){toast('请先选择 APK 文件');return}
+function installBatchFiles(files){
   const list=document.getElementById('installList');list.innerHTML='';
   BATCH_ITEMS=files.map(f=>({name:f.name,file:f,uploadPct:0,status:'uploading',result:'',id:null}));
   renderInstallList();
@@ -623,6 +610,7 @@ function pollInstallStatus(){
 }
 function renderInstallList(){
   const list=document.getElementById('installList');
+  if(!BATCH_ITEMS.length){list.innerHTML='<div class="note">尚未开始安装</div>';return}
   const label={uploading:'上传中',queued:'排队中',installing:'安装中',success:'成功',failed:'失败'};
   list.innerHTML=BATCH_ITEMS.map(it=>{
     const pct=it.status==='uploading'?it.uploadPct:(it.status==='queued'?5:(it.status==='installing'?70:(it.status==='success'?100:0)));
