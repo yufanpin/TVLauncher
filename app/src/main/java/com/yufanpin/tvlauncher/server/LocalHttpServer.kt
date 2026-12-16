@@ -859,6 +859,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
 
     private fun handleLogs(writer: BufferedWriter, socket: Socket, query: Map<String, String>) {
         val type = query["type"] ?: "system"
+        var stream: LogReader.Stream? = null
         try {
             writer.write("HTTP/1.1 200 OK\r\n")
             writer.write("Content-Type: text/event-stream; charset=UTF-8\r\n")
@@ -878,7 +879,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             } else {
                 send("[提示] 设备未 root，仅能读取本应用可见内容；内核日志需 root")
             }
-            if (type == "kernel") LogReader.startKernel(send, end) else LogReader.startSystem(send, end)
+            stream = if (type == "kernel") LogReader.startKernel(send, end) else LogReader.startSystem(send, end)
             // 保持连接直到客户端断开
             while (!socket.isClosed) {
                 try { Thread.sleep(1000) } catch (_: Exception) { break }
@@ -888,6 +889,10 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             }
         } catch (e: Exception) {
             try { socket.close() } catch (_: Exception) {}
+        } finally {
+            // 关键：客户端断开后必须终止 logcat/dmesg 进程与读取线程，
+            // 否则每次刷新页面都会留下一个后台进程持续占用 CPU
+            try { stream?.stop() } catch (_: Exception) {}
         }
     }
 

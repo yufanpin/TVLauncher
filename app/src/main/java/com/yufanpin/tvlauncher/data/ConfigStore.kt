@@ -20,7 +20,9 @@ object ConfigStore {
     var hiddenApps: Set<String>
         get() {
             ensure()
-            return prefs.getStringSet("hidden_apps", emptySet()) ?: emptySet()
+            // 返回拷贝：SharedPreferences.getStringSet 返回的是内部实例，
+            // 直接暴露出去，调用方一旦修改就会破坏 SP 缓存（且不会持久化）
+            return prefs.getStringSet("hidden_apps", emptySet())?.toSet() ?: emptySet()
         }
         set(value) {
             ensure()
