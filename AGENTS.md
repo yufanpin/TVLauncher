@@ -50,11 +50,13 @@ app/src/main/java/com/yufanpin/tvlauncher/
 │  ├─ AppInfo.kt           数据类(packageName, label, isSystem)
 │  ├─ AppRepository.kt     应用枚举 + 启动入口解析（LAUNCHER 优先，回退 LEANBACK）+ 可启动/已安装/可用判断
 │  └─ ConfigStore.kt       ★所有 SharedPreferences 配置（单例，必须 init，getter 都 ensure()）
+│  │  └─ UsageStatsStore.kt   使用时长（系统按天聚合 + appops 授权 + 逐日曲线）
 ├─ server/
 │  ├─ LocalHttpServer.kt   ★HTTP 服务 + 全部 /api 路由 + 请求分发（980 行）
 │  ├─ WebPage.kt           ★后台 HTML/CSS/JS 全内联（894 行）
 │  ├─ LocalServerService.kt 前台服务，持有 LocalHttpServer，开机/常驻
 │  ├─ InstallQueue.kt      APK 串行安装队列（单 worker，状态 queued→installing→success/failed）
+│  ├─ RunningApps.kt        后台在线应用（ps + pm list -3 求交）+ LRU 淘汰（默认关/白名单/冷却）
 │  ├─ ShellRunner.kt       常驻 root shell 会话（cd/export 持久），命令超时与输出上限
 │  ├─ RootHelper.kt        su 可用性检测与批量授权
 │  ├─ LogHub.kt            全局共享 logcat/dmesg 流，多订阅者复用，最后一个离开即停
@@ -111,7 +113,14 @@ app/src/main/java/com/yufanpin/tvlauncher/
 - `handleWeather` 缓存 10 分钟内直接返回缓存（后台展示的是桌面那一份，不主动刷新时间戳）。
 - 前端 `chooseCity` 必须先 `await /api/city` 再轮询 `/api/weather`（竞态教训）。
 
-### 4.6 安装队列
+### 4.6 使用时长与后台在线应用
+- `UsageStatsStore` 用系统 `UsageStatsManager.INTERVAL_DAILY` 查询，**不自己累加秒数**（进程被杀不丢数据）；root 下 `LauncherApp` 自动 `appops set GET_USAGE_STATS allow`，非 root 前端提示手动授权。
+- 单飞 key 与天气同理：`/api/usage` 5 分钟缓存，按 days 区分。
+- 曲线图是**纯 SVG 手绘**（`lineChart()`），不引入任何外部库，离线可用；点击应用行追加第二条绿色曲线。
+- `RunningApps` 用 `pm list packages -3` 与 `ps -A -o PID,USER,NAME` 求交（USER 是 `u0_aXXX` 文本，**不能按数字 UID 过滤**），按包名去重、去掉 `:suffix`。
+- 限额**默认关闭**；只在检测到新应用进入前台时触发淘汰（`LocalServerService` 10 秒轮询 + 20 秒冷却）；保护白名单、前台应用、5 分钟内用过的应用。杀进程用 `am force-stop`。
+
+### 4.7 安装队列
 - `pm install` 不能并发 → 单 worker 串行。任务记录 5 分钟后清理（`purgeStaleTasks`），不要立即删刚完成的任务（前端还在轮询）。
 - 临时 APK 在 `cacheDir/incoming`；`inFlight` 集合登记写入/安装中的文件，清理时跳过。
 
@@ -195,4 +204,4 @@ echo "$TOKEN" > temp/token.txt
 - `appOrder` / `/api/order` 是旧版遗留，前端不再使用，可考虑后续移除（当前保留兼容）。
 - `wallpaper_mode` 配置项预留未使用。
 - 设备验证强依赖 MuMu + adb forward；无设备时只能靠 CI 编译 + JS 语法检查。
-- 使用时长统计、后台在线应用数与上限控制：**方案已设计，见 `docs/proposals/`（若已落地）或本次对话交付物，尚未实现**。
+- 使用时长与后台在线应用已实现（见 `docs/proposals/app-usage-and-running-apps.md`），后续可考虑：按时段统计、每周趋势对比、应用分类。
