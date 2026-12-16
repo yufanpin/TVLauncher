@@ -857,6 +857,15 @@ if(dz){
   window.addEventListener('drop',e=>e.preventDefault());
 }
 const logSources={};
+/* 页面关闭/刷新时主动断开日志流：
+   HTTP keep-alive 下浏览器不一定会立刻关闭 TCP 连接，
+   服务端无法从 TCP 层感知"页面已关"，只能靠前端主动关闭 */
+window.addEventListener('beforeunload',()=>{
+  Object.keys(logSources).forEach(k=>{
+    try{logSources[k].close()}catch(_){}
+    delete logSources[k];
+  });
+});
 function connectLogs(){
   if(!TOKEN)return;
   streamLog('sysLog','/api/logs?type=system');

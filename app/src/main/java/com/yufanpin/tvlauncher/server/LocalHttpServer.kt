@@ -64,6 +64,8 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         try { serverSocket?.close() } catch (_: Exception) {}
         pool.shutdownNow()
         ssePool.shutdownNow()
+        // 停止共享日志流，回收 logcat/dmesg 进程
+        LogHub.shutdown()
     }
 
     private fun handle(socket: Socket) {
@@ -883,7 +885,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
 
     private fun handleLogs(writer: BufferedWriter, socket: Socket, query: Map<String, String>) {
         val type = query["type"] ?: "system"
-        var stream: LogReader.Stream? = null
+        var unsubscribe: (() -> Unit)? = null
         try {
             writer.write("HTTP/1.1 200 OK\r\n")
             writer.write("Content-Type: text/event-stream; charset=UTF-8\r\n")
@@ -903,12 +905,17 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             } else {
                 send("[提示] 设备未 root，仅能读取本应用可见内容；内核日志需 root")
             }
-            stream = if (type == "kernel") LogReader.startKernel(send, end) else LogReader.startSystem(send, end)
+            // 使用 LogHub：全局共享同一个 logcat/dmesg 进程，
+            // 多个标签页不会各自起进程；订阅者全部离开后进程自动回收
+            unsubscribe = if (type == "kernel") {
+                LogHub.subscribeKernel { line -> send(line) }
+            } else {
+                LogHub.subscribeSystem { line -> send(line) }
+            }
             // 保持连接直到客户端断开。
-            // 断开检测必须靠"读"：浏览器关闭 EventSource 时是优雅关闭(发 FIN)，
+            // 断开检测靠"读"：浏览器关闭 EventSource 时是优雅关闭(发 FIN)，
             // 此时写仍可能成功（缓冲区未满），而读会返回 -1（EOF）。
             // 只靠 available() 判断永远发现不了断开，线程会一直挂着造成泄漏。
-            // 这里用 2 秒读超时做轮询：读超时=客户端还在，超时前读到 -1=已断开。
             try { socket.soTimeout = 2_000 } catch (_: Exception) {}
             var lastBeat = System.currentTimeMillis()
             while (!socket.isClosed) {
@@ -934,9 +941,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         } catch (e: Exception) {
             try { socket.close() } catch (_: Exception) {}
         } finally {
-            // 关键：客户端断开后必须终止 logcat/dmesg 进程与读取线程，
-            // 否则每次刷新页面都会留下一个后台进程持续占用 CPU
-            try { stream?.stop() } catch (_: Exception) {}
+            // 关键：客户端断开后必须取消订阅，
+            // 否则会一直占用 LogHub 的日志流（订阅者不释放则进程不回收）
+            try { unsubscribe?.invoke() } catch (_: Exception) {}
         }
     }
 
