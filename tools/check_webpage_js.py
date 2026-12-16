@@ -57,6 +57,9 @@ def check_handlers(js: str) -> list:
         "Date", "parseInt", "parseFloat", "isNaN", "encodeURIComponent",
         "decodeURIComponent", "setTimeout", "setInterval", "clearTimeout",
         "clearInterval", "fetch", "alert", "confirm", "prompt", "event",
+        # 常见对象方法（出现在内联事件表达式里，不是全局函数）
+        "replace", "trim", "toLowerCase", "toUpperCase", "split", "join",
+        "indexOf", "includes", "slice", "substring", "toString", "padStart",
     }
     calls = set()
     for m in re.findall(r'on(?:click|change|keydown|submit)="([^"]*)"', js):

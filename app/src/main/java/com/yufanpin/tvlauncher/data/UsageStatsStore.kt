@@ -172,7 +172,7 @@ object UsageStatsStore {
         for (i in (days - 1) downTo 0) {
             val c = Calendar.getInstance()
             c.add(Calendar.DAY_OF_YEAR, -i)
-            out.add(dayFmt.format(Date(c.time)))
+            out.add(dayFmt.format(c.time))
         }
         return out
     }

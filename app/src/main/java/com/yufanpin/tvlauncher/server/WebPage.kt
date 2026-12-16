@@ -63,6 +63,21 @@ button.danger{background:var(--bad);color:#fff}
 .meter .fill{height:100%;background:var(--ok);border-radius:5px;transition:width .3s}
 .meter .fill.warn{background:var(--acc)}
 .meter .fill.bad{background:var(--bad)}
+/* 使用统计与曲线图 */
+.usage-sum{display:flex;gap:24px;flex-wrap:wrap;margin-bottom:12px}
+.usage-sum .k{font-size:12px;color:var(--sub)}
+.usage-sum .v{font-size:20px;font-weight:600;color:var(--acc)}
+.chart-wrap{width:100%;overflow-x:auto;margin:8px 0 14px}
+.chart-wrap svg{display:block;width:100%;min-width:520px;height:180px}
+.chart-legend{display:flex;gap:16px;font-size:12px;color:var(--sub);margin-bottom:4px}
+.chart-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.usage-row{cursor:pointer}
+.usage-row:hover{background:#232731}
+.usage-row.sel{background:#262c38}
+.usage-row .dur{font-variant-numeric:tabular-nums;color:var(--acc)}
+.usage-row .when{font-size:12px;color:var(--sub)}
+.run-badge{font-size:12px;padding:2px 8px;border-radius:10px;background:#233;color:var(--ok)}
+.run-badge.over{background:#3a2424;color:var(--bad)}
 .file-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .file-row input[type=file]{font-size:12px;color:var(--sub)}
 .pathbar{display:flex;gap:8px;margin-bottom:10px;align-items:center}
@@ -139,6 +154,11 @@ button.danger{background:var(--bad);color:#fff}
 </div>
 
 <div class="panel active" id="p-apps">
+  <div class="card">
+    <h2>应用使用时长 <button class="ghost sm" onclick="loadUsage(true)">刷新</button></h2>
+    <div id="usageBox">加载中…</div>
+    <div class="note">数据来自系统使用统计（UsageStats），按天聚合；点击某个应用可查看它自己的曲线。未 root 时需在系统设置里授予「使用情况访问权限」。</div>
+  </div>
   <div class="card">
     <h2>桌面显示的应用（最多 5 个）</h2>
     <div id="favList">加载中…</div>
@@ -249,6 +269,15 @@ button.danger{background:var(--bad);color:#fff}
 
 <div class="panel" id="p-system">
   <div class="card">
+    <h2>后台在线应用 <span id="runBadge" class="run-badge">加载中</span> <button class="ghost sm" onclick="loadRunning()">刷新</button></h2>
+    <div class="row" style="margin-bottom:8px">
+      <label><input type="checkbox" id="limitSw" onchange="saveRunningConfig()"> 启用数量上限</label>
+      <span>最多</span><input id="limitMax" type="number" min="1" max="30" style="width:70px" onchange="saveRunningConfig()"><span>个应用</span>
+    </div>
+    <div id="runList">加载中…</div>
+    <div class="note">「后台在线」指进程仍在运行的第三方应用（不含系统应用与本桌面）。上限默认关闭；开启后若超过上限且出现新应用，服务端会淘汰最久未使用的应用——<b>会中断被淘汰应用（如正在播放的视频），请谨慎开启</b>。白名单应用、当前前台应用、5 分钟内刚用过的应用永不被淘汰。</div>
+  </div>
+  <div class="card">
     <h2>资源占用 <button class="ghost sm" onclick="loadStorage()">刷新</button></h2>
     <div id="storageBox">加载中…</div>
   </div>
@@ -308,7 +337,7 @@ function check(){
       if(r.ok){
         document.getElementById('pairBox').style.display='none';
         connTxt.textContent='已连接 · 已授权';
-        loadApps();loadCity();connectLogs();loadPerms();loadStorage();loadFilePanel();
+        loadApps();loadCity();connectLogs();loadPerms();loadStorage();loadFilePanel();loadUsage();loadRunning();startRunningPoll();
         return true;
       }
       document.getElementById('pairBox').style.display='block';
@@ -321,8 +350,9 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
   t.classList.add('active');
   document.getElementById('p-'+t.dataset.t).classList.add('active');
-  if(t.dataset.t==='system')loadFilePanel();
+  if(t.dataset.t==='system'){loadFilePanel();loadRunning()}
   if(t.dataset.t==='cmd')checkTermRoot();
+  if(t.dataset.t==='apps')loadUsage();
 });
 function doPair(){
   const code=document.getElementById('pairInput').value.trim();
@@ -334,10 +364,126 @@ function doPair(){
        toast('配对成功');
        document.getElementById('pairBox').style.display='none';
        connTxt.textContent='已连接 · 已授权';
-       loadApps();loadCity();connectLogs();loadPerms();loadStorage();loadFilePanel();
+       loadApps();loadCity();connectLogs();loadPerms();loadStorage();loadFilePanel();loadUsage();loadRunning();startRunningPoll();
      }else toast(d.error||'配对失败');
    }).catch(()=>toast('配对请求失败'));
 }
+/* ===== 应用使用时长与曲线图 ===== */
+let USAGE=null, USAGE_SEL='';
+let RUNNING=null, RUN_POLL=null;
+function fmtDur(ms){
+  const s=Math.floor((ms||0)/1000);if(s<60)return s+'秒';
+  const m=Math.floor(s/60);if(m<60)return m+'分'+(s%60)+'秒';
+  const h=Math.floor(m/60);return h+'小时'+(m%60)+'分';
+}
+function fmtWhen(ts){
+  if(!ts)return '—';
+  const d=new Date(ts),n=new Date();
+  const same=d.toDateString()===n.toDateString();
+  return (same?'今天 ':'')+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+}
+/* 纯 SVG 折线图：不引入任何外部库，离线可用 */
+function lineChart(series,labels){
+  const W=680,H=180,L=44,R=12,T=14,B=28;
+  const iw=W-L-R,ih=H-T-B;
+  const max=Math.max(1,...series.flat());
+  const x=i=>L+(series[0].length<=1?iw/2:i*iw/(series[0].length-1));
+  const y=v=>T+ih-(v/max)*ih;
+  let g='';
+  for(let k=0;k<=3;k++){
+    const yy=T+ih*k/3;
+    g+='<line x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(W-R)+'" y2="'+yy.toFixed(1)+'" stroke="#2b2f38" stroke-width="1"/>';
+    g+='<text x="'+(L-6)+'" y="'+(yy+4).toFixed(1)+'" text-anchor="end" fill="#9aa0ab" font-size="11">'+fmtTick(max*(3-k)/3)+'</text>';
+  }
+  series.forEach((vals,si)=>{
+    const color=si===0?'#f5a623':'#3ecf8e';
+    let d='';vals.forEach((v,i)=>{d+=(i?' L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)});
+    g+='<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="2"/>';
+    vals.forEach((v,i)=>{g+='<circle cx="'+x(i).toFixed(1)+'" cy="'+y(v).toFixed(1)+'" r="3" fill="'+color+'"/>';});
+  });
+  labels.forEach((lb,i)=>{
+    g+='<text x="'+x(i).toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" fill="#9aa0ab" font-size="11">'+esc(lb.slice(5))+'</text>';
+  });
+  return '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+g+'</svg>';
+}
+function fmtTick(ms){
+  const m=Math.round(ms/60000);
+  return m>=60?(m/60).toFixed(1)+'h':m+'m';
+}
+function loadUsage(force){
+  if(force||!USAGE){
+    api('/api/usage?days=7').then(r=>r.json()).then(d=>{
+      if(!d.ok&&!d.granted){
+        document.getElementById('usageBox').innerHTML='<div class="note">未获得使用统计权限。请在电视的系统设置中开启本应用的「使用情况访问权限」，或在已 root 的设备上重启桌面后自动授予。</div>';
+        return;
+      }
+      USAGE=d;USAGE_SEL='';renderUsage();
+    }).catch(()=>{document.getElementById('usageBox').textContent='读取失败';});
+  }else renderUsage();
+}
+function renderUsage(){
+  if(!USAGE)return;
+  const d=USAGE;
+  const sel=d.items.find(x=>x.pkg===USAGE_SEL);
+  const series=[d.totalDaily.map(p=>p.ms)];
+  const labels=d.totalDaily.map(p=>p.date);
+  if(sel){series.push(sel.daily.map(p=>p.ms));}
+  let h='<div class="usage-sum"><div><div class="k">今日合计</div><div class="v">'+fmtDur(d.totalTodayMs)+'</div></div>'+
+    '<div><div class="k">近 7 天合计</div><div class="v">'+fmtDur(d.totalWeekMs)+'</div></div>'+
+    '<div><div class="k">应用数</div><div class="v">'+d.items.length+'</div></div></div>';
+  h+='<div class="chart-legend"><span><i style="background:#f5a623"></i>全部应用</span>'+
+     (sel?'<span><i style="background:#3ecf8e"></i>'+esc(sel.label)+'</span>':'')+
+     '<span>点击下方可切换曲线</span></div>';
+  h+='<div class="chart-wrap">'+lineChart(series,labels)+'</div>';
+  h+='<div class="app-item" style="border:none;color:var(--sub);font-size:12px"><span class="nm">应用</span><span style="width:100px;text-align:right">今日</span><span style="width:100px;text-align:right">近 7 天</span><span style="width:90px;text-align:right">最近使用</span></div>';
+  h+=d.items.slice(0,30).map(a=>
+    '<div class="app-item usage-row'+(a.pkg===USAGE_SEL?' sel':'')+'" onclick="pickUsage(\''+esc(a.pkg)+'\')">'+
+    '<span class="nm">'+esc(a.label)+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
+    '<span class="dur" style="width:100px;text-align:right">'+fmtDur(a.todayMs)+'</span>'+
+    '<span style="width:100px;text-align:right">'+fmtDur(a.weekMs)+'</span>'+
+    '<span class="when" style="width:90px;text-align:right">'+fmtWhen(a.lastUsedAt)+'</span></div>'
+  ).join('');
+  if(!d.items.length)h+='<div class="note">暂无使用记录</div>';
+  document.getElementById('usageBox').innerHTML=h;
+}
+function pickUsage(pkg){USAGE_SEL=(USAGE_SEL===pkg?'':pkg);renderUsage();}
+
+/* ===== 后台在线应用与数量上限 ===== */
+function loadRunning(){
+  api('/api/running').then(r=>r.json()).then(d=>{
+    if(!d.ok){document.getElementById('runList').textContent=d.error||'读取失败';return}
+    RUNNING=d;
+    const badge=document.getElementById('runBadge');
+    badge.textContent=d.count+' / '+d.limit;
+    badge.className='run-badge'+(d.count>d.limit&&d.limitEnabled?' over':'');
+    const sw=document.getElementById('limitSw');if(sw&&document.activeElement!==sw)sw.checked=!!d.limitEnabled;
+    const mx=document.getElementById('limitMax');if(mx&&document.activeElement!==mx)mx.value=d.limit;
+    document.getElementById('runList').innerHTML=(d.items.length?d.items.map(a=>
+      '<div class="app-item"><span class="nm">'+esc(a.label)+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
+      '<span class="tag">'+a.processes+' 进程</span>'+
+      '<button class="sm ghost" onclick="killRunning(\''+esc(a.pkg)+'\')">停止</button></div>'
+    ).join(''):'<div class="note">当前没有后台在线的第三方应用</div>');
+  }).catch(()=>{});
+}
+function saveRunningConfig(){
+  const sw=document.getElementById('limitSw'),mx=document.getElementById('limitMax');
+  api('/api/running/config',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({enabled:sw.checked,max:parseInt(mx.value||'8',10)})})
+   .then(r=>r.json()).then(d=>{toast(d.ok?'已保存':'保存失败');loadRunning()}).catch(()=>toast('保存失败，请检查连接'));
+}
+function killRunning(pkg){
+  if(!confirm('停止 '+pkg+'？该应用会被强制退出。'))return;
+  api('/api/running/kill',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pkg})})
+   .then(r=>r.json()).then(d=>{toast(d.result||'已停止');loadRunning()}).catch(()=>toast('操作失败'));
+}
+function startRunningPoll(){
+  if(RUN_POLL)clearInterval(RUN_POLL);
+  RUN_POLL=setInterval(()=>{
+    const p=document.querySelector('.panel.active');
+    if(p&&p.id==='p-system')loadRunning();
+  },10000);
+}
+
 let ALL_APPS=[];
 let FAVS=[];
 let SELF_PKG='';
