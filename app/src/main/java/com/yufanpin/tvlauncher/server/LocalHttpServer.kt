@@ -115,6 +115,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 bodyBytes = bytes.copyOf(total)
                 body = String(bodyBytes, Charsets.UTF_8)
             }
+            if (path.startsWith("/api/install") && method == "POST") {
+                android.util.Log.i("TVL", "install upload: expect=$contentLength got=${bodyBytes.size}")
+            }
 
             when {
                 path == "/" || path == "/admin" -> respondHtml(writer)
@@ -868,6 +871,11 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         writer.write("HTTP/1.1 200 OK\r\n")
         writer.write("Content-Type: text/html; charset=UTF-8\r\n")
         writer.write("Content-Length: ${html.toByteArray(Charsets.UTF_8).size}\r\n")
+        // 禁止缓存：后台页面随应用版本更新，缓存旧页面会导致用户看到过期功能
+        // （例如安装进度条不刷新），强制每次都取最新
+        writer.write("Cache-Control: no-store, no-cache, must-revalidate\r\n")
+        writer.write("Pragma: no-cache\r\n")
+        writer.write("Expires: 0\r\n")
         writer.write("Connection: close\r\n\r\n")
         writer.write(html)
         writer.flush()
@@ -878,6 +886,8 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         writer.write("HTTP/1.1 $code $reason\r\n")
         writer.write("Content-Type: application/json; charset=UTF-8\r\n")
         writer.write("Content-Length: ${json.toByteArray(Charsets.UTF_8).size}\r\n")
+        // 接口一律不缓存，避免轮询进度时读到旧状态
+        writer.write("Cache-Control: no-store, no-cache, must-revalidate\r\n")
         writer.write("Connection: close\r\n\r\n")
         writer.write(json)
         writer.flush()
