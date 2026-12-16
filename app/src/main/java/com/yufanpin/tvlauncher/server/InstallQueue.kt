@@ -99,10 +99,19 @@ object InstallQueue {
         tasks.entries.removeIf { it.value.status == "success" || it.value.status == "failed" }
     }
 
+    /** 正在处理中（写入/安装）的文件绝对路径，清理时必须跳过 */
+    private val inFlight = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** 登记一个正在处理的文件，防止清理时被误删 */
+    fun markInFlight(path: String) { inFlight.add(path) }
+
+    /** 取消登记 */
+    fun unmarkInFlight(path: String) { inFlight.remove(path) }
+
     /**
      * 清理 incoming 目录里的残留 APK。
      * 安装完成后本应立即删除，但若进程被杀、安装中断或旧版本遗留，文件会残留占用存储。
-     * @param maxAgeMs 只删除早于该时长的文件（正在安装中的文件不动）
+     * @param maxAgeMs 只删除早于该时长的文件；传 0 表示立即删除所有非处理中的文件
      * @return 删除的文件数与释放的字节数
      */
     fun cleanupStaleApks(context: Context, maxAgeMs: Long = 60_000L): Pair<Int, Long> {
@@ -116,9 +125,11 @@ object InstallQueue {
             val pending = tasks.values.map { it.apk.absolutePath }.toSet()
             dir.listFiles()?.forEach { f ->
                 if (!f.isFile) return@forEach
+                // 正在写入或正在安装的文件不能删
                 if (pending.contains(f.absolutePath)) return@forEach
-                // 正在被写入的文件（刚上传）也跳过，等下次
-                if (now - f.lastModified() < maxAgeMs) return@forEach
+                if (inFlight.contains(f.absolutePath)) return@forEach
+                // 超过阈值才删（maxAgeMs=0 时立即删）
+                if (maxAgeMs > 0 && now - f.lastModified() < maxAgeMs) return@forEach
                 val size = f.length()
                 if (f.delete()) { count++; bytes += size }
             }

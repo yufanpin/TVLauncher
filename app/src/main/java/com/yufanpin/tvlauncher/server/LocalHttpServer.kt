@@ -150,8 +150,8 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/install/batch" && method == "POST" -> handleBatchInstall(writer, bodyBytes, query)
                 path == "/api/install/status" -> handleInstallStatus(writer, query)
                 path == "/api/install/cleanup" && method == "POST" -> {
-                    // 用 60 秒阈值，避开正在上传（尚未入队）的文件
-                    val (count, bytes) = InstallQueue.cleanupStaleApks(context, 60_000L)
+                    // 手动清理：强制删除所有非排队中的临时包（队列中的正在安装，不能删）
+                    val (count, bytes) = InstallQueue.cleanupStaleApks(context, 0L)
                     respondJson(writer, JSONObject()
                         .put("ok", true)
                         .put("count", count)
@@ -678,6 +678,8 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             if (!dir.exists()) dir.mkdirs()
             val name = (query["name"] ?: "upload.apk").replace(Regex("[^A-Za-z0-9._-]"), "_")
             apk = File(dir, name)
+            // 登记为处理中，避免并发的"清理临时安装包"把它删掉
+            InstallQueue.markInFlight(apk.absolutePath)
             apk.writeBytes(bytes)
             val result = if (RootHelper.isRootAvailable()) {
                 val out = RootHelper.runRoot("pm install -r -g ${apk.absolutePath}")
@@ -691,7 +693,12 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             o.put("ok", false).put("result", "安装异常：${e.message}")
         } finally {
             // 安装完成（无论成功失败）都删除临时 APK，避免缓存堆积占用存储
-            try { apk?.delete() } catch (_: Exception) {}
+            try {
+                apk?.let {
+                    InstallQueue.unmarkInFlight(it.absolutePath)
+                    it.delete()
+                }
+            } catch (_: Exception) {}
         }
         respondJson(writer, o.toString())
     }
