@@ -166,11 +166,11 @@ object WeatherRepository {
             val temp = current.getDouble("temperature_2m").toInt().toString()
             val wcode = current.getInt("weather_code")
             val weather = Weather("$temp°C", describe(wcode), city)
-            WeatherBundle(weather, parseDaily(data.optJSONObject("daily")))
+            return WeatherBundle(weather, parseDaily(data.optJSONObject("daily")))
         } catch (e: Exception) {
             // 记录失败原因，便于排查（此前异常被完全吞掉，线上无法定位）
             android.util.Log.w("TVL", "weather fetch failed: ${e.javaClass.simpleName}: ${e.message}")
-            WeatherBundle(Weather("--°C", "天气暂不可用", city), emptyList(), success = false)
+            return WeatherBundle(Weather("--°C", "天气暂不可用", city), emptyList(), success = false)
         }
     }
 
