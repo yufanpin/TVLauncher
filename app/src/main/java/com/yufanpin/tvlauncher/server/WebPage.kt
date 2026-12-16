@@ -650,25 +650,55 @@ function installBatchFiles(files){
   BATCH_POLL=setInterval(pollInstallStatus,1000);
 }
 function uploadBatchOne(it,idx){
-  const fr=new FileReader();
-  fr.onload=()=>{
-    const xhr=new XMLHttpRequest();
-    xhr.open('POST','/api/install?name='+encodeURIComponent(it.name));
-    xhr.setRequestHeader('X-Token',TOKEN);
-    xhr.setRequestHeader('Content-Type','application/octet-stream');
-    xhr.upload.onprogress=e=>{
-      if(e.lengthComputable){it.uploadPct=Math.round(e.loaded/e.total*100);renderInstallList()}
-    };
-    xhr.onload=()=>{
-      try{const d=JSON.parse(xhr.responseText);if(d.ok){it.id=d.id;it.status='queued'}else{it.status='failed';it.result=d.result||'上传失败'}}
-      catch(err){it.status='failed';it.result='响应解析失败'}
-      renderInstallList();
-    };
-    xhr.onerror=()=>{it.status='failed';it.result='上传失败';renderInstallList()};
-    xhr.send(fr.result);
+  // 直接发送 File 对象：浏览器原生支持流式上传，
+  // 不必像 FileReader.readAsArrayBuffer 那样先把整个文件读进内存
+  // （大 APK 读取期间进度条会卡在 0%，看起来不实时）
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/install?name='+encodeURIComponent(it.name));
+  xhr.setRequestHeader('X-Token',TOKEN);
+  xhr.setRequestHeader('Content-Type','application/octet-stream');
+  xhr.upload.onprogress=e=>{
+    if(e.lengthComputable){
+      const pct=Math.round(e.loaded/e.total*100);
+      if(pct!==it.uploadPct){it.uploadPct=pct;updateInstallRow(it)}
+    }
   };
-  fr.onerror=()=>{it.status='failed';it.result='读取文件失败';renderInstallList()};
-  fr.readAsArrayBuffer(it.file);
+  // 浏览器字节发送完毕、服务端还在收尾时，给出明确状态
+  xhr.upload.onload=()=>{
+    if(it.status==='uploading'){it.status='sending';updateInstallRow(it)}
+  };
+  xhr.onload=()=>{
+    try{const d=JSON.parse(xhr.responseText);if(d.ok){it.id=d.id;it.status='queued'}else{it.status='failed';it.result=d.result||'上传失败'}}
+    catch(err){it.status='failed';it.result='响应解析失败'}
+    updateInstallRow(it);
+  };
+  xhr.onerror=()=>{it.status='failed';it.result='上传失败';updateInstallRow(it)};
+  xhr.onabort=()=>{it.status='failed';it.result='上传已取消';updateInstallRow(it)};
+  it.xhr=xhr;
+  xhr.send(it.file);
+}
+/* 增量更新单行进度：只改变化的属性，不重建 DOM（重建会让进度条动画每次从0重播） */
+function updateInstallRow(it){
+  const row=it.row;if(!row)return;
+  const label={uploading:'上传中',sending:'接收中',queued:'排队中',installing:'安装中',success:'成功',failed:'失败'};
+  let pct=0,barCls='run',pctText='';
+  if(it.status==='uploading'){pct=Math.round(it.uploadPct*0.8);pctText=it.uploadPct+'%'}
+  else if(it.status==='sending'){pct=82;pctText='接收中'}
+  else if(it.status==='queued'){pct=85;pctText='85%'}
+  else if(it.status==='installing'){pct=90;barCls='anim';pctText='安装中'}
+  else if(it.status==='success'){pct=100;pctText='100%'}
+  else {pct=100;barCls='fail';pctText='失败'}
+  const bar=row.querySelector('.bar i');
+  if(bar){bar.className=barCls;bar.style.width=pct+'%'}
+  const pctEl=row.querySelector('.pct');
+  if(pctEl)pctEl.textContent=pctText;
+  const st=row.querySelector('.st');
+  if(st){st.textContent=label[it.status];st.className='st '+(it.status==='success'?'ok':(it.status==='failed'?'bad':''))}
+  let det=row.querySelector('.detail');
+  if(it.result){
+    if(!det){det=document.createElement('div');det.className='note detail';det.style.margin='0';row.after(det)}
+    det.textContent=it.result;
+  }else if(det){det.remove()}
 }
 function pollInstallStatus(){
   const active=BATCH_ITEMS.some(x=>x.status!=='success'&&x.status!=='failed');
@@ -683,35 +713,45 @@ function pollInstallStatus(){
   }
   api('/api/install/status').then(r=>r.json()).then(d=>{
     const map={};(d.tasks||[]).forEach(t=>map[t.id]=t);
-    let changed=false;
     BATCH_ITEMS.forEach(it=>{
       if(!it.id)return;
       const t=map[it.id];if(!t)return;
-      if(t.status!==it.status){it.status=t.status;changed=true}
-      if(t.result&&t.result!==it.result){it.result=t.result;changed=true}
+      // 增量更新对应行，不重建整个列表（重建会让进度条动画从 0 重播）
+      if(t.status!==it.status||(t.result&&t.result!==it.result)){
+        it.status=t.status;if(t.result)it.result=t.result;
+        updateInstallRow(it);
+      }
     });
-    if(changed)renderInstallList();
   }).catch(()=>{});
 }
 function renderInstallList(){
   const list=document.getElementById('installList');
   if(!BATCH_ITEMS.length){list.innerHTML='<div class="note">尚未开始安装</div>';return}
-  const label={uploading:'上传中',queued:'排队中',installing:'安装中',success:'成功',failed:'失败'};
-  list.innerHTML=BATCH_ITEMS.map(it=>{
-    // 阶段映射：上传 0→80%（真实百分比），排队 85%，安装 90%(不确定态动画)，成功 100%
+  const label={uploading:'上传中',sending:'接收中',queued:'排队中',installing:'安装中',success:'成功',failed:'失败'};
+  // 已存在的行复用 DOM，只更新变化部分；重建会让进度条动画每次从 0 重播，看起来卡住
+  const existing=new Map();
+  Array.from(list.querySelectorAll('.install-row')).forEach(r=>{existing.set(r.dataset.idx,r)});
+  list.innerHTML=BATCH_ITEMS.map((it,idx)=>{
+    const key=String(idx);
     let pct=0,barCls='run',pctText='';
     if(it.status==='uploading'){pct=Math.round(it.uploadPct*0.8);pctText=it.uploadPct+'%'}
+    else if(it.status==='sending'){pct=82;pctText='接收中'}
     else if(it.status==='queued'){pct=85;pctText='85%'}
     else if(it.status==='installing'){pct=90;barCls='anim';pctText='安装中'}
     else if(it.status==='success'){pct=100;pctText='100%'}
     else {pct=100;barCls='fail';pctText='失败'}
     const cls=it.status==='success'?'ok':(it.status==='failed'?'bad':'');
-    const detail=it.result?('<div class="note" style="margin:0">'+esc(it.result)+'</div>'):'';
-    return '<div class="install-row"><span class="nm">'+esc(it.name)+'</span>'+
+    const detail=it.result?('<div class="note detail" style="margin:0">'+esc(it.result)+'</div>'):'';
+    return '<div class="install-row" data-idx="'+key+'"><span class="nm">'+esc(it.name)+'</span>'+
       '<span class="bar"><i class="'+barCls+'" style="width:'+pct+'%"></i></span>'+
       '<span class="pct">'+pctText+'</span>'+
       '<span class="st '+cls+'">'+label[it.status]+'</span></div>'+detail;
   }).join('');
+  // 重新绑定行引用，后续增量更新直接操作这些节点
+  BATCH_ITEMS.forEach((it,idx)=>{
+    const r=list.querySelector('.install-row[data-idx="'+idx+'"]');
+    if(r)it.row=r;
+  });
 }
 function clearFinishedInstalls(){
   BATCH_ITEMS=BATCH_ITEMS.filter(x=>x.status!=='success'&&x.status!=='failed');
