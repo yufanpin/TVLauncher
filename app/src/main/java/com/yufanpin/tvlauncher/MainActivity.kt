@@ -143,6 +143,8 @@ class MainActivity : AppCompatActivity() {
         appsDialog?.dismiss()
         handler.removeCallbacks(clockRunnable)
         handler.removeCallbacks(weatherRunnable)
+        // 必须注销网络回调：否则回调持有已销毁的 Activity，网络恢复时会对它操作 UI
+        unregisterNetworkCallback()
         RefreshBus.clearListener()
         RefreshBus.clearWeatherListener()
         super.onDestroy()
@@ -497,6 +499,8 @@ class MainActivity : AppCompatActivity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun loadWeather() {
+        // Activity 已销毁时不要操作 UI（网络回调、定时器都可能在此之后才回调）
+        if (isFinishing || isDestroyed) return
         // ── 缓存策略 ──
         // <12h：秒显缓存并后台刷新；>1天且有网：不显示旧缓存，等新数据；
         // >1天且没网：显示缓存中日期匹配的条目并标注"仅供参考"。
@@ -595,16 +599,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 监听网络恢复：网络一可用就立刻拉一次天气，不必等退避计时器 */
+    /** 网络回调引用：必须在 onDestroy 注销，否则回调持有已销毁的 Activity 并继续操作 UI */
+    private var networkCallback: android.net.ConnectivityManager.NetworkCallback? = null
+
     private fun watchNetwork() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
         try {
-            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            val cb = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: android.net.Network) {
                     handler.post {
+                        // Activity 可能已销毁，此时不要再碰 UI
+                        if (isFinishing || isDestroyed) return@post
                         if (!hasWeatherData || weatherRetry > 0) loadWeather()
                     }
                 }
-            })
+            }
+            networkCallback = cb
+            cm.registerDefaultNetworkCallback(cb)
+        } catch (_: Exception) {}
+    }
+
+    /** 注销网络回调，避免泄漏与对已销毁 Activity 操作 UI */
+    private fun unregisterNetworkCallback() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            cm.unregisterNetworkCallback(cb)
         } catch (_: Exception) {}
     }
 
