@@ -98,6 +98,10 @@ button.danger{background:var(--bad);color:#fff}
 .install-row .bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
 .install-row .bar i.run{background:var(--acc)}
 .install-row .bar i.fail{background:var(--bad)}
+/* 安装中：条纹动画表示"进行中但无百分比" */
+.install-row .bar i.anim{background:linear-gradient(90deg,var(--acc) 25%,#7a5a12 50%,var(--acc) 75%);background-size:24px 100%;animation:barflow 1s linear infinite}
+@keyframes barflow{from{background-position:0 0}to{background-position:24px 0}}
+.install-row .pct{width:44px;text-align:right;color:var(--sub);flex:none;font-size:12px;font-family:"SFMono-Regular",Consolas,monospace}
 .install-row .st{width:88px;text-align:right;color:var(--sub);flex:none;font-size:12px}
 .install-row .st.ok{color:var(--ok)}
 .install-row .st.bad{color:var(--bad)}
@@ -529,21 +533,8 @@ function loadStorage(){
 function installApk(){
   const files=Array.prototype.slice.call(document.getElementById('apkFile').files||[]);
   if(!files.length){toast('请先选择 APK 文件');return}
-  if(files.length===1){installSingleApk(files[0]);return}
+  // 单个与多个走同一套队列，进度条表现一致
   installBatchFiles(files);
-}
-/* 单个 APK：走原有单文件接口（立即安装并返回结果） */
-function installSingleApk(f){
-  toast('上传安装中…');
-  const fr=new FileReader();
-  fr.onload=()=>{
-    fetch('/api/install?name='+encodeURIComponent(f.name),
-      {method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/octet-stream'},body:fr.result})
-     .then(r=>r.json()).then(d=>{toast(d.result||'完成');if(d.ok)setTimeout(loadApps,800)})
-     .catch(()=>toast('安装失败，请检查网络'));
-  };
-  fr.onerror=()=>toast('读取文件失败');
-  fr.readAsArrayBuffer(f);
 }
 
 /* ===== 日志/终端自动滚动 =====
@@ -667,7 +658,15 @@ function uploadBatchOne(it,idx){
 }
 function pollInstallStatus(){
   const active=BATCH_ITEMS.some(x=>x.status!=='success'&&x.status!=='failed');
-  if(!active){if(BATCH_POLL){clearInterval(BATCH_POLL);BATCH_POLL=null}toast('批量安装已完成');return}
+  if(!active){
+    if(BATCH_POLL){clearInterval(BATCH_POLL);BATCH_POLL=null}
+    const okCount=BATCH_ITEMS.filter(x=>x.status==='success').length;
+    const failCount=BATCH_ITEMS.filter(x=>x.status==='failed').length;
+    toast(failCount?('安装完成：成功 '+okCount+' 个，失败 '+failCount+' 个'):('安装完成：成功 '+okCount+' 个'));
+    // 安装成功后刷新应用列表与桌面
+    if(okCount){loadApps();api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:'refresh'})}).catch(()=>{})}
+    return;
+  }
   api('/api/install/status').then(r=>r.json()).then(d=>{
     const map={};(d.tasks||[]).forEach(t=>map[t.id]=t);
     let changed=false;
@@ -685,12 +684,18 @@ function renderInstallList(){
   if(!BATCH_ITEMS.length){list.innerHTML='<div class="note">尚未开始安装</div>';return}
   const label={uploading:'上传中',queued:'排队中',installing:'安装中',success:'成功',failed:'失败'};
   list.innerHTML=BATCH_ITEMS.map(it=>{
-    const pct=it.status==='uploading'?it.uploadPct:(it.status==='queued'?5:(it.status==='installing'?70:(it.status==='success'?100:0)));
+    // 阶段映射：上传 0→80%（真实百分比），排队 85%，安装 90%(不确定态动画)，成功 100%
+    let pct=0,barCls='run',pctText='';
+    if(it.status==='uploading'){pct=Math.round(it.uploadPct*0.8);pctText=it.uploadPct+'%'}
+    else if(it.status==='queued'){pct=85;pctText='85%'}
+    else if(it.status==='installing'){pct=90;barCls='anim';pctText='安装中'}
+    else if(it.status==='success'){pct=100;pctText='100%'}
+    else {pct=100;barCls='fail';pctText='失败'}
     const cls=it.status==='success'?'ok':(it.status==='failed'?'bad':'');
-    const barCls=it.status==='failed'?'fail':(it.status==='success'?'':'run');
     const detail=it.result?('<div class="note" style="margin:0">'+esc(it.result)+'</div>'):'';
     return '<div class="install-row"><span class="nm">'+esc(it.name)+'</span>'+
       '<span class="bar"><i class="'+barCls+'" style="width:'+pct+'%"></i></span>'+
+      '<span class="pct">'+pctText+'</span>'+
       '<span class="st '+cls+'">'+label[it.status]+'</span></div>'+detail;
   }).join('');
 }
