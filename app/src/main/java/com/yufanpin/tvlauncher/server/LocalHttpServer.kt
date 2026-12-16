@@ -143,6 +143,10 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/upload" && method == "POST" -> handleUpload(writer, bodyBytes, query)
                 path == "/api/command" && method == "POST" -> handleCommand(writer, body)
                 path == "/api/shell" && method == "POST" -> handleShell(writer, body)
+                path == "/api/shell/reset" && method == "POST" -> {
+                    ShellRunner.reset()
+                    respondJson(writer, "{\"ok\":true}")
+                }
                 path == "/api/install/batch" && method == "POST" -> handleBatchInstall(writer, bodyBytes, query)
                 path == "/api/install/status" -> handleInstallStatus(writer, query)
                 else -> respondJson(writer, "{\"error\":\"not found\"}", 404)
@@ -399,11 +403,14 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             val j = JSONObject(body)
             val city = j.optString("city", "")
             if (city.isNotEmpty()) {
+                val changed = ConfigStore.weatherCity != city
                 ConfigStore.weatherCity = city
                 if (j.has("lat") && j.has("lon")) {
                     ConfigStore.weatherLat = j.optDouble("lat", ConfigStore.weatherLat)
                     ConfigStore.weatherLon = j.optDouble("lon", ConfigStore.weatherLon)
                 }
+                // 切换城市后立即让桌面重新拉取天气，否则桌面会一直显示旧城市的数据
+                if (changed) RefreshBus.emitWeather()
             }
             respondJson(writer, "{\"ok\":true}")
         } catch (e: Exception) { respondJson(writer, "{\"error\":\"bad\"}", 400) }
@@ -818,12 +825,15 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         try {
             val j = JSONObject(body)
             val cmd = j.optString("cmd", "")
-            val r = ShellRunner.execute(cmd)
+            // 前端可指定超时（毫秒），上限 5 分钟，防止一条命令永久占用
+            val timeout = j.optLong("timeout", 30_000L).coerceIn(1_000L, 300_000L)
+            val r = ShellRunner.execute(cmd, timeout)
             val o = JSONObject()
                 .put("output", r.output)
                 .put("exit", r.exitCode)
                 .put("timedOut", r.timedOut)
                 .put("denied", r.denied)
+                .put("cwd", r.cwd)
             respondJson(writer, o.toString())
         } catch (e: Exception) {
             respondJson(writer, JSONObject().put("output", "请求解析失败：${e.message}").put("exit", -1).toString())

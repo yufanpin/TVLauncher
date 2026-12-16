@@ -89,6 +89,7 @@ button.danger{background:var(--bad);color:#fff}
 .termbox .errline{color:var(--bad)}
 .term-in{display:flex;gap:8px;margin-top:8px}
 .term-in input{flex:1;font:13px/1.5 "SFMono-Regular",Consolas,monospace}
+.term-prompt{color:var(--acc);font:13px/1.5 "SFMono-Regular",Consolas,monospace;white-space:nowrap;align-self:center;max-width:40%;overflow:hidden;text-overflow:ellipsis}
 /* 批量安装 */
 .install-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}
 .install-row:last-child{border:none}
@@ -200,18 +201,24 @@ button.danger{background:var(--bad);color:#fff}
   </div>
   <div class="card">
     <h2>终端 <span id="termRoot" class="badge">检测中…</span>
-      <button class="ghost sm" style="float:right" onclick="clearTerm()">清屏</button></h2>
+      <button class="ghost sm" style="float:right" onclick="clearTerm()">清屏</button>
+      <button class="ghost sm" style="float:right;margin-right:8px" onclick="resetTermSession()">重置会话</button></h2>
     <div class="autoscroll">
-      <div class="termbox" id="termBox">客厅桌面终端 · 以 root 权限执行 · 单条命令超时 10 秒
-输入 help 查看可用命令提示。
+      <div class="termbox" id="termBox">客厅桌面终端 · root 权限（uid=0）· 会话持久化 · 支持完整 shell 语法
+输入 help 查看命令示例。提示符显示当前目录，cd 会话内持续生效。
 </div>
       <button class="tobottom" id="bot-termBox" onclick="scrollToBottom('termBox')">↓ 回到底部</button>
     </div>
     <div class="term-in">
+      <span id="termPrompt" class="term-prompt">/ $</span>
       <input id="termInput" placeholder="输入命令，如 pm list packages -3" onkeydown="if(event.key==='Enter')runTerm()">
       <button onclick="runTerm()">执行</button>
     </div>
-    <div class="note">↑/↓ 切换历史命令。交互式命令（sh/vim/top 等）与 reboot 被禁止。命令在本机 su 下执行，仅局域网可访问。</div>
+    <div class="note">
+      ↑/↓ 切换历史命令。完整 root 权限：可挂载重写系统分区、修改系统属性、增删应用、读写 /data。
+      支持管道 |、重定向 >、&&、后台 &。会话持久化（cd/export/alias 跨命令保留）。
+      超时 <input type="number" id="termTimeout" value="30000" min="1000" step="1000" style="width:92px;padding:4px 7px;font-size:12px"> 毫秒。
+    </div>
   </div>
 </div>
 
@@ -588,15 +595,25 @@ function runTerm(){
   const cmd=inp.value.trim();if(!cmd)return;
   TERM_HISTORY.push(cmd);TERM_IDX=TERM_HISTORY.length;
   inp.value='';
-  termAppend('$ '+cmd,'cmdline');
+  termAppend(TERM_CWD+' $ '+cmd,'cmdline');
+  const toEl=document.getElementById('termTimeout');
+  const timeout=toEl&&toEl.value?parseInt(toEl.value,10)||30000:30000;
   api('/api/shell',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({cmd})})
+    body:JSON.stringify({cmd,timeout})})
    .then(r=>r.json()).then(d=>{
+     if(d.cwd)TERM_CWD=d.cwd;
      if(d.denied){termAppend(d.output,'errline');return}
      termAppend(d.output||'(无输出)');
-     if(d.timedOut)termAppend('[已超时终止]','errline');
+     if(d.timedOut)termAppend('[已超时终止，会话已重建]','errline');
+     else if(d.exit!==0&&typeof d.exit==='number')termAppend('[exit '+d.exit+']','errline');
+     updateTermPrompt();
    })
    .catch(e=>termAppend('请求失败：'+e,'errline'));
+}
+let TERM_CWD='/';
+function updateTermPrompt(){
+  const el=document.getElementById('termPrompt');
+  if(el)el.textContent=TERM_CWD+' $';
 }
 document.addEventListener('keydown',e=>{
   if(document.activeElement&&document.activeElement.id==='termInput'){
@@ -606,8 +623,14 @@ document.addEventListener('keydown',e=>{
 });
 function checkTermRoot(){
   api('/api/install/status').then(r=>r.json()).then(d=>{
-    document.getElementById('termRoot').textContent=d.root?'root 就绪':'无 root';
+    document.getElementById('termRoot').textContent=d.root?'root 就绪 (uid=0)':'无 root';
   }).catch(()=>{});
+}
+/* 重置终端会话（清空 cd/export 等持久状态） */
+function resetTermSession(){
+  api('/api/shell/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+   .then(()=>{TERM_CWD='/';updateTermPrompt();termAppend('[会话已重置]','cmdline')})
+   .catch(()=>termAppend('重置失败','errline'));
 }
 
 /* ===== 批量安装 ===== */
