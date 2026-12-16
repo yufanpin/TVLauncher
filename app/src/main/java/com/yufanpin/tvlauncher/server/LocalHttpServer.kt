@@ -173,12 +173,12 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         } catch (e: Exception) {
             // 异常时尽量回一个错误，避免客户端一直等待
             try {
-                writer?.write("HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json; charset=UTF-8\r\nConnection: close\r\n\r\n{\"error\":\"服务器内部错误\"}")
-                writer?.flush()
+                out?.write("HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json; charset=UTF-8\r\nConnection: close\r\n\r\n{\"error\":\"服务器内部错误\"}")
+                out?.flush()
             } catch (_: Exception) {}
         } finally {
             // 必须关闭：否则每个成功请求都泄漏一个 socket 与 writer，长期运行耗尽文件描述符
-            try { writer?.close() } catch (_: Exception) {}
+            try { out?.close() } catch (_: Exception) {}
             try { socket.close() } catch (_: Exception) {}
         }
     }

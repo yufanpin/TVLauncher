@@ -6,7 +6,10 @@ object RefreshBus {
 
     fun setListener(l: () -> Unit) { listener = l }
     fun clearListener() { listener = null }
-    fun emit() { listener?.invoke() }
+    fun emit() {
+        // 与 emitWeather 保持一致：监听器抛异常不能传播到调用方（HTTP 线程）
+        try { listener?.invoke() } catch (_: Exception) {}
+    }
 
     fun setWeatherListener(l: () -> Unit) { weatherListener = l }
     fun clearWeatherListener() { weatherListener = null }
