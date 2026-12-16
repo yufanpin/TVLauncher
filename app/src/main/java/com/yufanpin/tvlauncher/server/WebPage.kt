@@ -34,6 +34,11 @@ button.danger{background:var(--bad);color:#fff}
 .hidden{opacity:.4}
 .logbox{background:#08090c;border:1px solid var(--line);border-radius:8px;height:320px;overflow:auto;padding:10px;font:12px/1.5 "SFMono-Regular",Consolas,monospace;white-space:pre-wrap;word-break:break-all}
 .logbox .line{border-bottom:1px solid #14161b}
+/* 日志/终端自动滚动：悬浮回到底部按钮 */
+.autoscroll{position:relative}
+.autoscroll .tobottom{position:absolute;right:14px;bottom:14px;padding:5px 11px;font-size:11px;border-radius:14px;background:var(--acc);color:#111;display:none;z-index:2;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+.autoscroll .tobottom.show{display:block}
+.autoscroll .tobottom.pause{background:var(--bad);color:#fff}
 .stat{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}
 .dot.on{background:var(--ok)}
@@ -168,11 +173,17 @@ button.danger{background:var(--bad);color:#fff}
 <div class="panel" id="p-logs">
   <div class="card">
     <h2>系统日志 (logcat) <button class="ghost sm" onclick="clearLog('sysLog')">清空</button></h2>
-    <div class="logbox" id="sysLog"></div>
+    <div class="autoscroll">
+      <div class="logbox" id="sysLog"></div>
+      <button class="tobottom" id="bot-sysLog" onclick="scrollToBottom('sysLog')">↓ 回到底部</button>
+    </div>
   </div>
   <div class="card">
     <h2>内核日志 (dmesg) <button class="ghost sm" onclick="clearLog('kernLog')">清空</button></h2>
-    <div class="logbox" id="kernLog"></div>
+    <div class="autoscroll">
+      <div class="logbox" id="kernLog"></div>
+      <button class="tobottom" id="bot-kernLog" onclick="scrollToBottom('kernLog')">↓ 回到底部</button>
+    </div>
     <div class="note">内核日志需要设备已 root（模拟器通常可用）；未授权时会显示提示。</div>
   </div>
 </div>
@@ -190,9 +201,12 @@ button.danger{background:var(--bad);color:#fff}
   <div class="card">
     <h2>终端 <span id="termRoot" class="badge">检测中…</span>
       <button class="ghost sm" style="float:right" onclick="clearTerm()">清屏</button></h2>
-    <div class="termbox" id="termBox">客厅桌面终端 · 以 root 权限执行 · 单条命令超时 10 秒
+    <div class="autoscroll">
+      <div class="termbox" id="termBox">客厅桌面终端 · 以 root 权限执行 · 单条命令超时 10 秒
 输入 help 查看可用命令提示。
 </div>
+      <button class="tobottom" id="bot-termBox" onclick="scrollToBottom('termBox')">↓ 回到底部</button>
+    </div>
     <div class="term-in">
       <input id="termInput" placeholder="输入命令，如 pm list packages -3" onkeydown="if(event.key==='Enter')runTerm()">
       <button onclick="runTerm()">执行</button>
@@ -525,13 +539,48 @@ function installSingleApk(f){
   fr.readAsArrayBuffer(f);
 }
 
+/* ===== 日志/终端自动滚动 =====
+   规则：容器已停在底部 → 新内容自动跟随；
+        用户手动上翻查看历史 → 暂停跟随并显示"回到底部"按钮，不打断阅读 */
+const SCROLL_BOXES=['sysLog','kernLog','termBox'];
+function isAtBottom(box){
+  // 预留 24px 容差，避免因小数像素误判为"不在底部"
+  return box.scrollHeight-box.scrollTop-box.clientHeight<=24;
+}
+function scrollToBottom(id){
+  const box=document.getElementById(id);if(!box)return;
+  box.scrollTop=box.scrollHeight;
+  const btn=document.getElementById('bot-'+id);
+  if(btn)btn.classList.remove('show');
+}
+function updateScrollBtn(id){
+  const box=document.getElementById(id);if(!box)return;
+  const btn=document.getElementById('bot-'+id);if(!btn)return;
+  if(isAtBottom(box))btn.classList.remove('show');
+  else btn.classList.add('show');
+}
+SCROLL_BOXES.forEach(id=>{
+  const box=document.getElementById(id);if(!box)return;
+  box.addEventListener('scroll',()=>updateScrollBtn(id));
+});
+/**
+ * 往日志/终端容器追加内容，并按"智能跟随"规则滚动：
+ * - 追加前用户停在底部 → 追加后跟随到最新
+ * - 追加前用户已上翻查看历史 → 保持当前位置不动，并显示"回到底部"按钮
+ */
+function appendAuto(box,node,maxNodes){
+  const stick=isAtBottom(box);
+  box.appendChild(node);
+  if(box.childNodes.length>maxNodes)box.removeChild(box.firstChild);
+  if(stick)box.scrollTop=box.scrollHeight;
+  updateScrollBtn(box.id);
+}
 /* ===== 终端 ===== */
 let TERM_HISTORY=[],TERM_IDX=-1;
 function termAppend(text,cls){
   const b=document.getElementById('termBox');
   const d=document.createElement('div');if(cls)d.className=cls;d.textContent=text;
-  b.appendChild(d);b.scrollTop=b.scrollHeight;
-  if(b.childNodes.length>600)b.removeChild(b.firstChild);
+  appendAuto(b,d,600);
 }
 function clearTerm(){document.getElementById('termBox').innerHTML=''}
 function runTerm(){
@@ -728,9 +777,7 @@ function streamLog(elId,path){
   const es=new EventSource(url);es._url=url;logSources[elId]=es;
   es.onmessage=e=>{
     const d=document.createElement('div');d.className='line';d.textContent=e.data;
-    box.appendChild(d);
-    box.scrollTop=box.scrollHeight;
-    if(box.childNodes.length>800)box.removeChild(box.firstChild);
+    appendAuto(box,d,800);
   };
   es.onerror=()=>{};
 }
