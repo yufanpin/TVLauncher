@@ -62,7 +62,13 @@ object LogHub {
                     val l = reader.readLine()
                     if (l == null) break
                     // 单个订阅者异常不能影响其他人
-                    sysSubs.forEach { s -> try { s(l) } catch (_: Exception) {}) }
+                    sysSubs.forEach { sub ->
+                        try {
+                            sub(l)
+                        } catch (e: Exception) {
+                            // 单个订阅者异常不能影响其他订阅者
+                        }
+                    }
                 }
             } catch (_: Exception) {
             } finally {
@@ -104,11 +110,19 @@ object LogHub {
                     val l = reader.readLine()
                     if (l == null) break
                     count++
-                    kernSubs.forEach { s -> try { s(l) } catch (_: Exception) {}) }
+                    kernSubs.forEach { sub ->
+                        try {
+                            sub(l)
+                        } catch (e: Exception) {
+                            // 单个订阅者异常不能影响其他订阅者
+                        }
+                    }
                 }
                 if (count == 0) {
                     val msg = "[内核日志为空：设备可能未授权 root，dmesg 不可读]"
-                    kernSubs.forEach { s -> try { s(msg) } catch (_: Exception) {} }
+                    kernSubs.forEach { s ->
+                        try { s(msg) } catch (e: Exception) { }
+                    }
                 }
             } catch (_: Exception) {
             } finally {
