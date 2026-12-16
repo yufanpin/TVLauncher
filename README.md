@@ -115,7 +115,7 @@
 |---|---|
 | **应用管理** | ① 桌面 5 个应用：加入、移出、上移、下移；② 全部应用：搜索、加入桌面、隐藏/显示、**强制禁用/启用**（可逆，需 root）、卸载；③ 「允许遥控器呼出全部应用」开关；④「全部显示」一键取消所有隐藏。卸载后自动从桌面收藏位移除并从列表消失；禁用的应用从桌面隐藏但保留收藏位，启用后自动回到原位 |
 | **天气设置** | 当前天气与未来 15 天预览、数据新鲜度提示；按中文名搜索城市（支持县级市）并切换，桌面立即更新 |
-| **实时日志** | 系统日志 `logcat`、内核日志 `dmesg`，按间隔轮询，可清屏 |
+| **实时日志** | 系统日志 `logcat`、内核日志 `dmesg`，**SSE 实时推送**（多标签页共享单个进程，不重复起 logcat），可清屏；页面关闭时自动断开流 |
 | **远程指令与终端** | ① 常用指令：打开系统设置、返回桌面、刷新桌面；② 终端：**完整 root 权限（uid=0）**，等价于电视上 `adb shell` 里执行 `su`——可挂载重写系统分区、修改系统属性、增删应用、读写 `/data`；**会话持久化**（`cd`/`export`/`alias`/变量跨命令保留，提示符显示当前目录）；支持管道 `|`、重定向 `>`、`&&`、后台 `&` 等完整 shell 语法；内置 `help`；超时可调（默认 30 秒）；↑/↓ 历史命令；「重置会话」可清空持久状态 |
 | **系统权限** | root 状态、是否系统应用、是否当前默认桌面、包名；「获取全部权限」「设为默认桌面」；「桌面常显后台地址与配对码」开关；「右上角显示设置按钮」开关 |
 | **存储与文件** | ① 资源占用条；② **APK 安装**（安装完成后临时 APK 自动删除；服务启动时自动清理上次残留；也可手动点「清理临时安装包」）：可一次选择多个 APK，**单个与多个完全同路**（同一文件框、同一按钮、同一队列、同一进度条）；上传并发、安装由服务端串行队列执行（避免 `pm install` 冲突），逐项显示进度条与百分比（上传 0→80% 为真实上传进度，排队 85%，安装 90% 显示条纹动画，完成 100%）；③ 目录浏览与跳转；④ 上传文件（选择 / 拖拽 / 页面内 Ctrl+V 粘贴）；⑤ 删除文件或文件夹（递归删除，带安全护栏）。桌面应用自身不支持在此安装（会中断安装队列） |
@@ -205,7 +205,7 @@ adb install -r app-debug.apk
 | GET | `/api/weather` | 当前天气 + `daily` 数组（15 天：weekday/date/desc/max/min）+ `cachedAt` / `cacheAgeHours` / `fromCache`（数据新鲜度）。缓存 10 分钟内直接读缓存；超时则请求新数据，请求失败时回退显示缓存 |
 | GET | `/api/city/search?q=` | 城市名检索（返回候选与经纬度） |
 | POST | `/api/city` | `{"city":"会昌县","lat":...,"lon":...}` 切换城市 |
-| GET | `/api/logs?type=logcat\|dmesg` | 拉取日志 |
+| GET | `/api/logs?type=system\|kernel` | SSE 实时日志流（system=logcat / kernel=dmesg），多标签页共享单个进程 |
 | GET | `/api/permissions` | root / 系统应用 / 默认桌面 / 包名 |
 | GET | `/api/storage` | 内存与磁盘占用 |
 | GET | `/api/files?path=/sdcard` | 目录列表（目录与文件分开返回） |
@@ -255,6 +255,7 @@ TVLauncher/
 │     │  ├─ LauncherApp.kt              # Application：初始化配置、root 下自动设默认桌面
 │     │  ├─ MainActivity.kt             # 桌面 UI 全部逻辑（布局、焦点、天气卡、全部应用面板）
 │     │  ├─ BootReceiver.kt             # 开机自启
+│     │  ├─ PackageChangeReceiver.kt    # 安装/卸载广播 → 刷新桌面
 │     │  ├─ data/
 │     │  │  ├─ AppInfo.kt               # 应用模型（包名/名称/是否系统）
 │     │  │  ├─ AppRepository.kt         # 应用列表、启动入口（LAUNCHER 优先，回退 LEANBACK）
@@ -263,8 +264,10 @@ TVLauncher/
 │     │  │  ├─ LocalHttpServer.kt       # 后台 HTTP 服务与全部 /api 路由
 │     │  │  ├─ LocalServerService.kt    # 承载 HTTP 服务的前台服务
 │     │  │  ├─ WebPage.kt               # 后台页面（HTML/CSS/JS 全部内联，无前端框架）
+│     │  │  ├─ InstallQueue.kt          # APK 串行安装队列与临时文件清理
+│     │  │  ├─ ShellRunner.kt           # 常驻 root shell 会话（终端）
 │     │  │  ├─ RootHelper.kt            # su 调用、root 检测、批量授权
-│     │  │  ├─ LogReader.kt             # logcat / dmesg 读取
+│     │  │  ├─ LogHub.kt                # 全局共享 logcat / dmesg 流（多订阅者复用）
 │     │  │  └─ RefreshBus.kt            # 后台改动通知桌面刷新
 │     │  └─ weather/
 │     │     ├─ WeatherRepository.kt     # Open-Meteo 请求、天气代码转中文、15 天预报解析、本地缓存与按日期匹配
@@ -274,6 +277,10 @@ TVLauncher/
 │        ├─ mipmap/ic_launcher.xml
 │        ├─ values/{strings,styles}.xml
 │        └─ xml/network_security_config.xml
+├─ tools/
+│  ├─ check_webpage_js.py                # CI 前置：后台内联 JS 语法/元素/事件检查
+│  └─ keep-alive.sh                      # adb 断线自动重连 + 端口转发守护
+├─ AGENTS.md                             # 面向 AI agent 的开发指南
 ├─ docs/screenshots/                     # README 用的界面截图
 │  ├─ desktop.jpg / focus-ring.png / settings-pill.png / all-apps.png
 │  └─ admin-apps.png / admin-weather.png / admin-perms.png / admin-files.png
@@ -320,7 +327,7 @@ TVLauncher/
 - **任务记录回收**：安装任务保留 5 分钟后自动清理，避免内存无限增长
 - **网络回调注销**：Activity 销毁时注销网络监听并守护 UI 访问，避免对已销毁 Activity 操作
 
-## 十、已知限制
+## 十一、已知限制
 
 - 端口固定 **8080**，不与其它服务冲突时才能正常启动
 - **非 root** 时：内核日志不可用、卸载会弹系统确认、**强制禁用/启用应用不可用**（可改用「隐藏」）、`/sdcard` 之外的路径无法读写、无法静默设为默认桌面
@@ -331,7 +338,7 @@ TVLauncher/
 
 ---
 
-## 十一、安全建议
+## 十二、安全建议
 
 - 后台只应在**可信局域网**内使用：配对码 + 令牌等于设备的完整控制权（可卸载应用、删任意文件、执行 root 命令）
 - 不要做公网端口映射或内网穿透暴露 8080
@@ -340,7 +347,7 @@ TVLauncher/
 
 ---
 
-## 十二、常见问题
+## 十三、常见问题
 
 **Q：桌面看不到后台地址和配对码？**
 后台默认不常显。在电视上按遥控器**菜单键**，会临时显示 6 秒；也可以在后台「系统权限」里打开「桌面常显后台地址与配对码」。
@@ -365,11 +372,11 @@ TVLauncher/
 
 ---
 
-## 十三、数据来源与致谢
+## 十四、数据来源与致谢
 
 - 天气与城市检索数据来自 [Open-Meteo](https://open-meteo.com/)，免费且无需 API Key
 - 应用图标取自系统 `PackageManager`，不内置任何第三方图标资源
 
-## 十四、许可
+## 十五、许可
 
 仓库暂未附带 LICENSE 文件，默认保留所有权利。转载、二次分发或商用前请先与作者联系。
