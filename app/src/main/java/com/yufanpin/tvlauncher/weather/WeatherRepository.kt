@@ -136,11 +136,14 @@ object WeatherRepository {
             // 双重检查：排队期间可能已有别人取到新结果，直接复用，
             // 否则每个请求都串行等一次外网往返（最坏情况会累加到分钟级）
             val again = lastFetch
-            if (again != null && System.currentTimeMillis() - lastFetchAt < 5_000L) return@synchronized again
-            val result = doFetch()
-            lastFetch = result
-            lastFetchAt = System.currentTimeMillis()
-            result
+            if (again != null && System.currentTimeMillis() - lastFetchAt < 5_000L) {
+                again
+            } else {
+                val result = doFetch()
+                lastFetch = result
+                lastFetchAt = System.currentTimeMillis()
+                result
+            }
         }
     }
 
