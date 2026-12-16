@@ -98,4 +98,31 @@ object InstallQueue {
     fun clearFinished() {
         tasks.entries.removeIf { it.value.status == "success" || it.value.status == "failed" }
     }
+
+    /**
+     * 清理 incoming 目录里的残留 APK。
+     * 安装完成后本应立即删除，但若进程被杀、安装中断或旧版本遗留，文件会残留占用存储。
+     * @param maxAgeMs 只删除早于该时长的文件（正在安装中的文件不动）
+     * @return 删除的文件数与释放的字节数
+     */
+    fun cleanupStaleApks(context: Context, maxAgeMs: Long = 60_000L): Pair<Int, Long> {
+        var count = 0
+        var bytes = 0L
+        try {
+            val dir = File(context.cacheDir, "incoming")
+            if (!dir.exists()) return 0 to 0L
+            val now = System.currentTimeMillis()
+            // 正在队列中等待安装的文件不能删
+            val pending = tasks.values.map { it.apk.absolutePath }.toSet()
+            dir.listFiles()?.forEach { f ->
+                if (!f.isFile) return@forEach
+                if (pending.contains(f.absolutePath)) return@forEach
+                // 正在被写入的文件（刚上传）也跳过，等下次
+                if (now - f.lastModified() < maxAgeMs) return@forEach
+                val size = f.length()
+                if (f.delete()) { count++; bytes += size }
+            }
+        } catch (_: Exception) {}
+        return count to bytes
+    }
 }

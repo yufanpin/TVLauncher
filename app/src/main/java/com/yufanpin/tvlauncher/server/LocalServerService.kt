@@ -23,6 +23,14 @@ class LocalServerService : Service() {
         server = LocalHttpServer(this)
         server?.start()
         startForeground(1, buildNotification())
+        // 服务启动时清理上次残留的安装包（安装中断/进程被杀/旧版本遗留）
+        // 用 60 秒阈值，避免误删刚上传、尚未入队的文件
+        Thread {
+            val (count, bytes) = InstallQueue.cleanupStaleApks(this, 60_000L)
+            if (count > 0) {
+                android.util.Log.i("TVL", "cleaned stale apk: $count files, ${bytes / 1024 / 1024}MB")
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY

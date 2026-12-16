@@ -253,13 +253,15 @@ button.danger{background:var(--bad);color:#fff}
     <div id="storageBox">加载中…</div>
   </div>
   <div class="card">
-    <h2>安装应用（上传 APK） <button class="ghost sm" onclick="clearFinishedInstalls()">清除已完成</button></h2>
+    <h2>安装应用（上传 APK） <button class="ghost sm" onclick="clearFinishedInstalls()">清除已完成</button>
+      <button class="ghost sm" onclick="cleanupApkCache()">清理临时安装包</button></h2>
     <div class="file-row">
       <input type="file" id="apkFile" accept=".apk" multiple>
       <button onclick="installApk()">上传并安装</button>
     </div>
     <div class="note">可一次选择多个 APK。设备已 root 时静默安装，无需在电视上确认；上传并发进行、安装串行执行（避免 pm install 冲突），进度实时刷新。安装后如未出现在应用管理，点一次刷新。</div>
     <div id="installList" style="margin-top:12px"></div>
+    <div class="note">安装完成后临时 APK 会自动删除；若安装中断或进程被杀可能留下残留，可用上方「清理临时安装包」清除（桌面启动时也会自动清理一次）。</div>
   </div>
   <div class="card">
     <h2>文件浏览与上传 <button class="ghost sm" onclick="refreshDir()">刷新</button></h2>
@@ -714,6 +716,12 @@ function renderInstallList(){
 function clearFinishedInstalls(){
   BATCH_ITEMS=BATCH_ITEMS.filter(x=>x.status!=='success'&&x.status!=='failed');
   renderInstallList();
+}
+/* 清理残留的临时安装包 */
+function cleanupApkCache(){
+  api('/api/install/cleanup',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+   .then(r=>r.json()).then(d=>toast(d.result||'清理完成'))
+   .catch(()=>toast('清理失败'));
 }
 function trimSlash(p){while(p.length>1&&p.charAt(p.length-1)==='/')p=p.slice(0,p.length-1);return p}
 function pjoin(a,b){const base=trimSlash(a);return base==='/'?('/'+b):(base+'/'+b)}

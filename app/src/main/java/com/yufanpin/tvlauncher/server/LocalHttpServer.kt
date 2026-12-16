@@ -149,6 +149,18 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 }
                 path == "/api/install/batch" && method == "POST" -> handleBatchInstall(writer, bodyBytes, query)
                 path == "/api/install/status" -> handleInstallStatus(writer, query)
+                path == "/api/install/cleanup" && method == "POST" -> {
+                    // 用 60 秒阈值，避开正在上传（尚未入队）的文件
+                    val (count, bytes) = InstallQueue.cleanupStaleApks(context, 60_000L)
+                    respondJson(writer, JSONObject()
+                        .put("ok", true)
+                        .put("count", count)
+                        .put("bytes", bytes)
+                        .put("result", if (count > 0)
+                            "已清理 $count 个临时安装包，释放 ${bytes / 1024 / 1024}MB"
+                        else "没有需要清理的临时安装包")
+                        .toString())
+                }
                 else -> respondJson(writer, "{\"error\":\"not found\"}", 404)
             }
         } catch (e: Exception) {
@@ -656,6 +668,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
 
     private fun handleInstall(writer: BufferedWriter, bytes: ByteArray, query: Map<String, String>) {
         val o = JSONObject()
+        var apk: File? = null
         try {
             if (bytes.isEmpty()) {
                 o.put("ok", false).put("result", "APK 文件为空")
@@ -664,7 +677,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             val dir = File(context.cacheDir, "incoming")
             if (!dir.exists()) dir.mkdirs()
             val name = (query["name"] ?: "upload.apk").replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val apk = File(dir, name)
+            apk = File(dir, name)
             apk.writeBytes(bytes)
             val result = if (RootHelper.isRootAvailable()) {
                 val out = RootHelper.runRoot("pm install -r -g ${apk.absolutePath}")
@@ -676,6 +689,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             o.put("result", result)
         } catch (e: Exception) {
             o.put("ok", false).put("result", "安装异常：${e.message}")
+        } finally {
+            // 安装完成（无论成功失败）都删除临时 APK，避免缓存堆积占用存储
+            try { apk?.delete() } catch (_: Exception) {}
         }
         respondJson(writer, o.toString())
     }
