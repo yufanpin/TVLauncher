@@ -9,3 +9,6 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# 本地临时产物（CI日志、截图、录屏、APK）
+/temp/
