@@ -23,7 +23,9 @@ object InstallQueue {
         val name: String,
         val apk: File,
         @Volatile var status: String = "queued",
-        @Volatile var result: String = ""
+        @Volatile var result: String = "",
+        /** 结束时间戳（毫秒）；0 表示尚未结束 */
+        @Volatile var finishedAt: Long = 0L
     )
 
     private val tasks = ConcurrentHashMap<String, Task>()
@@ -84,6 +86,8 @@ object InstallQueue {
             task.status = "failed"
             task.result = "安装异常：${e.message}"
         } finally {
+            // 记录结束时间，供 purgeStaleTasks 清理陈旧记录
+            task.finishedAt = System.currentTimeMillis()
             // 安装完成后删除临时 APK，避免缓存堆积
             try {
                 unmarkInFlight(task.apk.absolutePath)
@@ -94,6 +98,11 @@ object InstallQueue {
 
     /** 返回全部任务状态（JSON 数组），前端轮询用 */
     fun snapshot(): JSONArray {
+        // 顺带清理陈旧的历史任务：否则 tasks 无限增长，
+        // 内存持续上涨且 /api/install/status 响应越来越大。
+        // 注意不能立即删除刚完成的任务——前端还在轮询读取它的最终状态，
+        // 因此保留最近 5 分钟内完成的任务
+        purgeStaleTasks()
         val arr = JSONArray()
         tasks.values.sortedBy { it.id }.forEach { t ->
             arr.put(JSONObject()
@@ -103,6 +112,15 @@ object InstallQueue {
                 .put("result", t.result))
         }
         return arr
+    }
+
+    /** 删除 5 分钟前就已结束的任务记录 */
+    private fun purgeStaleTasks() {
+        val cutoff = System.currentTimeMillis() - 5 * 60 * 1000L
+        tasks.entries.removeIf { e ->
+            val t = e.value
+            (t.status == "success" || t.status == "failed") && t.finishedAt in 1..cutoff
+        }
     }
 
     /** 清理已完成的任务记录（保留队列中的），避免无限增长 */

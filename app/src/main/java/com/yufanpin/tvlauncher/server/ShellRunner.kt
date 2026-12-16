@@ -65,15 +65,13 @@ object ShellRunner {
     /** 当前会话的工作目录（由 cd/pwd 维护） */
     @Volatile private var cwd: String = "/"
 
-    private fun ensureSession(): Session {
-        synchronized(lock) {
-            var s = session
-            if (s != null && s.process.isAlive) return s
-            s = Session()
-            session = s
-            cwd = "/"
-            return s
-        }
+    private fun ensureSessionLocked(): Session {
+        var s = session
+        if (s != null && s.process.isAlive) return s
+        s = Session()
+        session = s
+        cwd = "/"
+        return s
     }
 
     /** 重建会话（会话死掉时调用） */
@@ -120,70 +118,78 @@ object ShellRunner {
         }
 
         return try {
-            val s = ensureSession()
+            // ensureSession 必须在同一把锁内获取，
+            // 否则可能与另一线程的 reset() 竞态（拿到已销毁的 session）
+            val s: Session
+            synchronized(lock) {
+                s = ensureSessionLocked()
+            }
             // 哨兵标记命令结束；exit 单独回显，便于解析退出码
             val marker = "__TVL_DONE_${System.nanoTime()}__"
+            // 整个"写入命令 + 读取输出"过程必须串行：
+            // 读取循环无锁时，两个并发请求会抢读同一个 reader，
+            // 导致输出互相串行错乱（一方看到对方的命令输出）
             synchronized(s) {
                 s.writer.write("$cmd\n")
                 s.writer.write("echo \"$marker \$?\"\n")
                 s.writer.write("pwd\n")
                 s.writer.flush()
-            }
 
-            val out = StringBuilder()
-            var exit = 0
-            var timedOut = false
-            var gotMarker = false
-            var newCwd: String? = null
-            val deadline = System.currentTimeMillis() + timeoutMs
+                val out = StringBuilder()
+                var exit = 0
+                var timedOut = false
+                var gotMarker = false
+                var newCwd: String? = null
+                val deadline = System.currentTimeMillis() + timeoutMs
 
-            while (System.currentTimeMillis() < deadline) {
-                val line = s.reader.readLine() ?: break
-                val trimmed = line.trim()
-                when {
-                    trimmed.startsWith(marker) -> {
-                        // 形如 __TVL_DONE_xxx__ 0
-                        val parts = trimmed.split(' ')
-                        exit = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                        gotMarker = true
-                    }
-                    // pwd 的回显：紧跟哨兵后的那一行
-                    gotMarker && newCwd == null && trimmed.startsWith("/") -> {
-                        newCwd = trimmed
-                    }
-                    else -> {
-                        // 输出上限保护：避免 cat 大文件把服务端内存打爆
-                        if (out.length < 512 * 1024) out.append(line).append('\n')
-                        else if (out.length < 512 * 1024 + 64) {
-                            out.append("\n...(输出过多，已截断)\n")
+                while (System.currentTimeMillis() < deadline) {
+                    val line = s.reader.readLine() ?: break
+                    val trimmed = line.trim()
+                    when {
+                        trimmed.startsWith(marker) -> {
+                            // 形如 __TVL_DONE_xxx__ 0
+                            val parts = trimmed.split(' ')
+                            exit = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                            gotMarker = true
+                        }
+                        // pwd 的回显：紧跟哨兵后的那一行
+                        gotMarker && newCwd == null && trimmed.startsWith("/") -> {
+                            newCwd = trimmed
+                        }
+                        else -> {
+                            // 输出上限保护：避免 cat 大文件把服务端内存打爆
+                            if (out.length < 512 * 1024) out.append(line).append('\n')
+                            else if (out.length < 512 * 1024 + 64) {
+                                out.append("\n...(输出过多，已截断)\n")
+                            }
                         }
                     }
+                    if (gotMarker && newCwd != null) break
                 }
-                if (gotMarker && newCwd != null) break
-            }
 
-            // 合并 stderr（在命令执行期间由后台线程缓冲）
-            synchronized(s.errPending) {
-                if (s.errPending.isNotEmpty()) {
-                    out.append(s.errPending.toString())
-                    s.errPending.setLength(0)
+                // 合并 stderr（在命令执行期间由后台线程缓冲）
+                synchronized(s.errPending) {
+                    if (s.errPending.isNotEmpty()) {
+                        out.append(s.errPending.toString())
+                        s.errPending.setLength(0)
+                    }
                 }
-            }
 
-            if (!gotMarker) {
-                timedOut = true
-                reset()
-                out.append("\n[命令超时（${timeoutMs / 1000}s），会话已重建]\n")
-                exit = -2
-            } else {
-                newCwd?.let { cwd = it }
-            }
+                if (!gotMarker) {
+                    timedOut = true
+                    reset()
+                    out.append("\n[命令超时（${timeoutMs / 1000}s），会话已重建]\n")
+                    exit = -2
+                } else {
+                    newCwd?.let { cwd = it }
+                }
 
-            val text = out.toString().trim()
-            Result(
-                if (text.isEmpty()) "（执行完成，无输出）" else text,
-                exit, timedOut, cwd = cwd
-            )
+                val text = out.toString().trim()
+                Result(
+                    if (text.isEmpty()) "（执行完成，无输出）" else text,
+                    exit, timedOut, cwd = cwd
+                )
+            }
         } catch (e: Exception) {
             reset()
             Result("执行异常：${e.message}", -1, cwd = cwd)
