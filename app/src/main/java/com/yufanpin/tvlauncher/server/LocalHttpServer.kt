@@ -22,7 +22,19 @@ import java.util.concurrent.Executors
 
 class LocalHttpServer(private val context: Context, private val port: Int = 8080) {
     private var serverSocket: ServerSocket? = null
-    private val pool = Executors.newCachedThreadPool()
+    // 有界线程池：无上限时，慢请求（如天气外网访问）会把线程数撑爆
+    private val pool = Executors.newFixedThreadPool(16) { r ->
+        Thread(r, "tvl-http").apply { isDaemon = true }
+    }
+    /**
+     * SSE（日志流）专用线程池。
+     * 日志流是长连接，会一直占用线程直到客户端断开。
+     * 若与普通请求共用线程池，几个 SSE 连接就能把工作线程占满，
+     * 导致所有接口（含天气、应用列表）全部无响应。
+     */
+    private val ssePool = Executors.newCachedThreadPool { r ->
+        Thread(r, "tvl-sse").apply { isDaemon = true }
+    }
     @Volatile private var running = false
 
     fun start() {
@@ -51,11 +63,14 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         running = false
         try { serverSocket?.close() } catch (_: Exception) {}
         pool.shutdownNow()
+        ssePool.shutdownNow()
     }
 
     private fun handle(socket: Socket) {
         // out 用于 finally 关闭；writer 是 try 内的非空局部变量
         var out: BufferedWriter? = null
+        // SSE 场景 socket 已移交 ssePool，此处不能再关闭
+        var handedOff = false
         try {
             // 读超时：防止客户端连上却不发数据（慢连接）时线程被永久占住。
             // 线程池无上限，超时缺失等于开放 DoS
@@ -130,7 +145,13 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/pair" && method == "POST" -> handlePair(writer, body)
                 // 其余 API 一律要求已配对且 token 匹配；未配对(adminToken 为空)时全部拒绝
                 path.startsWith("/api/") && !isAuthed(token) -> respondJson(writer, "{\"error\":\"未授权\"}", 401)
-                path == "/api/logs" && method == "GET" -> handleLogs(writer, socket, query)
+                // SSE 日志流是长连接，会一直占用线程，必须交给专用线程池，
+                // 否则几个日志连接就能占满工作线程，导致所有接口无响应
+                path == "/api/logs" && method == "GET" -> {
+                    handedOff = true
+                    ssePool.execute { handleLogs(writer, socket, query) }
+                    return
+                }
                 path == "/api/apps" -> handleApps(writer)
                 path == "/api/config" -> handleConfig(writer)
                 path == "/api/admininfo" && method == "POST" -> handleAdminInfo(writer, body)
@@ -178,8 +199,11 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             } catch (_: Exception) {}
         } finally {
             // 必须关闭：否则每个成功请求都泄漏一个 socket 与 writer，长期运行耗尽文件描述符
-            try { out?.close() } catch (_: Exception) {}
-            try { socket.close() } catch (_: Exception) {}
+            // 已移交 SSE 线程池的连接由那边负责收尾
+            if (!handedOff) {
+                try { out?.close() } catch (_: Exception) {}
+                try { socket.close() } catch (_: Exception) {}
+            }
         }
     }
 

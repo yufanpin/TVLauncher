@@ -129,10 +129,14 @@ object WeatherRepository {
     @Volatile private var lastFetchAt = 0L
 
     suspend fun fetchBundle(): WeatherBundle = withContext(Dispatchers.IO) {
+        // 快路径：窗口期内直接复用，不排队
+        val recent = lastFetch
+        if (recent != null && System.currentTimeMillis() - lastFetchAt < 5_000L) return@synchronized recent
         synchronized(fetchLock) {
-            val now = System.currentTimeMillis()
-            val recent = lastFetch
-            if (recent != null && now - lastFetchAt < 5_000L) return@synchronized recent
+            // 双重检查：排队期间可能已有别人取到新结果，直接复用，
+            // 否则每个请求都串行等一次外网往返（最坏情况会累加到分钟级）
+            val again = lastFetch
+            if (again != null && System.currentTimeMillis() - lastFetchAt < 5_000L) return@synchronized again
             val result = doFetch()
             lastFetch = result
             lastFetchAt = System.currentTimeMillis()
