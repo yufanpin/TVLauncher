@@ -678,6 +678,13 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 respondJson(writer, o.toString()); return
             }
             val name = (query["name"] ?: "upload.apk")
+            // 批量安装桌面自身会杀掉后台服务进程、中断整个队列，
+            // 且覆盖安装后用旧签名无法回滚。引导用户走单文件安装或手动更新
+            if (name.contains(context.packageName, ignoreCase = true) ||
+                name.contains("tvlauncher", ignoreCase = true)) {
+                o.put("ok", false).put("result", "桌面应用自身不支持批量安装（会中断安装队列），请用单文件安装或手动更新")
+                respondJson(writer, o.toString()); return
+            }
             val id = InstallQueue.enqueue(context, name, bytes)
             o.put("ok", true).put("id", id).put("name", name)
         } catch (e: Exception) {
