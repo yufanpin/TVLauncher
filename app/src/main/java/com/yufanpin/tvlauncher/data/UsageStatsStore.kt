@@ -16,11 +16,13 @@ import java.util.Locale
  * 为什么不自己埋点：用户按 Home 键、电话打断、从其他应用拉起等场景，
  * 只有系统统计能完整覆盖；自己埋点只能看到"从本桌面启动"的应用。
  *
- * 数据全部来自系统（系统自身持久化，进程被杀也不丢），
- * 本模块只做按天聚合与缓存，不自己累加秒数。
+ * 数据源双轨：
+ * - 主：系统 UsageStatsManager（准确、覆盖 Home 键/电话打断等所有场景）
+ * - 兜底：UsageTracker 本地 30 秒采样（Android 9 部分 ROM 重启会清空系统统计）
+ * 查询时两源取较大值，系统被清后本地继续累计，历史不丢。
  *
- * 权限：PACKAGE_USAGE_STATS 是特殊权限，root 下通过 appops 自动授予；
- * 非 root 设备需用户在系统设置里手动授权，未授权时 isGranted() 返回 false。
+ * 权限：PACKAGE_USAGE_STATS 是特殊权限，Manifest 已声明，root 下通过 appops 自动授予；
+ * 非 root 设备需用户在系统设置里手动授权，未授权时自动用本地采样兜底。
  */
 object UsageStatsStore {
 
@@ -100,12 +102,12 @@ object UsageStatsStore {
         val granted = isGranted(context)
         val dayList = recentDayKeys(days)
         val todayKey = dayFmt.format(Date())
-        if (!granted) {
-            return Snapshot(false, days, 0L, 0L, dayList.map { DayPoint(it, 0L) }, emptyList(), System.currentTimeMillis())
-        }
+
+        // 系统不可用时立即用本地兜底（Android 9 部分 ROM 重启会清空系统统计）
+        if (!granted) return localFallback(context, days, dayList)
 
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-            ?: return Snapshot(false, days, 0L, 0L, dayList.map { DayPoint(it, 0L) }, emptyList(), System.currentTimeMillis())
+            ?: return localFallback(context, days, dayList)
 
         val cal = Calendar.getInstance()
         cal.set(Calendar.HOUR_OF_DAY, 0)
@@ -135,12 +137,15 @@ object UsageStatsStore {
             }
         } catch (e: Exception) {
             android.util.Log.w("TVL", "usage query failed: ${e.message}")
-            return Snapshot(true, days, 0L, 0L, dayList.map { DayPoint(it, 0L) }, emptyList(), System.currentTimeMillis())
+            return localFallback(context, days, dayList)
         }
 
         val pm = context.packageManager
         val items = byPkg.map { (pkg, perDay) ->
-            val daily = dayList.map { d -> DayPoint(d, perDay[d] ?: 0L) }
+            val daily = dayList.map { d ->
+                // 系统值 与 本地采样值 取较大者：系统被清时本地兜底，本地偏低时系统为准
+                DayPoint(d, maxOf(perDay[d] ?: 0L, UsageTracker.get(context, pkg, d)))
+            }
             val label = try {
                 pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
             } catch (_: Exception) {
@@ -149,21 +154,68 @@ object UsageStatsStore {
             AppUsage(
                 pkg = pkg,
                 label = label,
-                todayMs = perDay[todayKey] ?: 0L,
-                weekMs = perDay.values.sum(),
+                todayMs = daily.firstOrNull { it.date == todayKey }?.ms ?: 0L,
+                weekMs = daily.fold(0L) { acc, p -> acc + p.ms },
                 lastUsedAt = lastUsed[pkg] ?: 0L,
                 daily = daily
             )
-        }.sortedByDescending { it.todayMs }
+        }.toMutableList()
+
+        // 系统统计被清空但本地有记录：补入只有本地数据的应用
+        val localToday = UsageTracker.readDay(context, todayKey)
+        val knownPkgs = items.map { it.pkg }.toSet()
+        localToday.forEach { (pkg, ms) ->
+            if (pkg !in knownPkgs && ms > 0L) {
+                val daily = dayList.map { d -> DayPoint(d, UsageTracker.get(context, pkg, d)) }
+                val label = try {
+                    pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+                } catch (_: Exception) { pkg }
+                items.add(AppUsage(pkg, label,
+                    daily.firstOrNull { it.date == todayKey }?.ms ?: 0L,
+                    daily.fold(0L) { acc, p -> acc + p.ms },
+                    0L, daily))
+            }
+        }
+        // 把系统值同步到本地（取较大），保证下次系统被清时历史仍在
+        items.forEach { app ->
+            app.daily.forEach { p -> UsageTracker.syncMax(context, app.pkg, p.date, p.ms) }
+        }
+
+        val sortedItems = items.sortedByDescending { it.todayMs }
 
         // 合计曲线：把每个应用同一天的值相加
         val totalDaily = dayList.map { d ->
-            DayPoint(d, items.fold(0L) { acc, app -> acc + (app.daily.firstOrNull { it.date == d }?.ms ?: 0L) })
+            DayPoint(d, sortedItems.fold(0L) { acc, app -> acc + (app.daily.firstOrNull { it.date == d }?.ms ?: 0L) })
         }
         val totalToday = totalDaily.firstOrNull { it.date == todayKey }?.ms ?: 0L
         val totalWeek = totalDaily.fold(0L) { acc, p -> acc + p.ms }
 
-        return Snapshot(true, days, totalToday, totalWeek, totalDaily, items, System.currentTimeMillis())
+        return Snapshot(true, days, totalToday, totalWeek, totalDaily, sortedItems, System.currentTimeMillis())
+    }
+
+    /** 系统统计不可用时的本地兜底（Android 9 重启清空系统数据场景） */
+    private fun localFallback(context: Context, days: Int, dayList: List<String>): Snapshot {
+        val pm = context.packageManager
+        val allPkgs = mutableSetOf<String>()
+        dayList.forEach { d -> allPkgs.addAll(UsageTracker.readDay(context, d).keys) }
+        val todayKey = dayList.lastOrNull() ?: dayFmt.format(Date())
+        val items = allPkgs.map { pkg ->
+            val daily = dayList.map { d -> DayPoint(d, UsageTracker.get(context, pkg, d)) }
+            val label = try {
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            } catch (_: Exception) { pkg }
+            AppUsage(pkg, label,
+                daily.firstOrNull { it.date == todayKey }?.ms ?: 0L,
+                daily.fold(0L) { acc, p -> acc + p.ms },
+                0L, daily)
+        }.sortedByDescending { it.todayMs }
+        val totalDaily = dayList.map { d ->
+            DayPoint(d, items.fold(0L) { acc, app -> acc + (app.daily.firstOrNull { it.date == d }?.ms ?: 0L) })
+        }
+        return Snapshot(true, days,
+            totalDaily.firstOrNull { it.date == todayKey }?.ms ?: 0L,
+            totalDaily.fold(0L) { acc, p -> acc + p.ms },
+            totalDaily, items, System.currentTimeMillis())
     }
 
     /** 近 days 天的日期 key（yyyy-MM-dd），正序：最旧在前 */

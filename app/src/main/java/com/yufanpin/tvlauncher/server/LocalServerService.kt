@@ -32,6 +32,25 @@ class LocalServerService : Service() {
             }
         }.apply { isDaemon = true }.start()
 
+        // 本地使用时长采样：每 30 秒记录一次当前前台应用。
+        // 作为系统 UsageStats 的兜底——Android 9 部分 ROM 重启会清空系统统计，
+        // 有这份本地累计后历史不丢且重启后仍能继续增长
+        Thread {
+            var lastPurge = 0L
+            while (true) {
+                try {
+                    com.yufanpin.tvlauncher.data.UsageTracker.sample(this)
+                    val now = System.currentTimeMillis()
+                    if (now - lastPurge > 24 * 60 * 60 * 1000L) {
+                        com.yufanpin.tvlauncher.data.UsageTracker.purgeOld(this)
+                        lastPurge = now
+                    }
+                } catch (_: Exception) {}
+                try { Thread.sleep(com.yufanpin.tvlauncher.data.UsageTracker.SAMPLE_INTERVAL_MS) }
+                catch (_: Exception) { break }
+            }
+        }.apply { isDaemon = true; name = "tvl-usage-tracker" }.start()
+
         // 后台应用数量限制：权限/开关开启时，每 10 秒检测是否有新应用进入前台，
         // 有新应用且超过上限时做一次 LRU 淘汰（默认关闭，不杀任何进程）
         Thread {
