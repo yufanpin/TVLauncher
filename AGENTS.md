@@ -114,7 +114,8 @@ app/src/main/java/com/yufanpin/tvlauncher/
 - 前端 `chooseCity` 必须先 `await /api/city` 再轮询 `/api/weather`（竞态教训）。
 
 ### 4.6 使用时长与后台在线应用
-- `UsageStatsStore` 用系统 `UsageStatsManager.INTERVAL_DAILY` 查询，**不自己累加秒数**（进程被杀不丢数据）；root 下 `LauncherApp` 自动 `appops set GET_USAGE_STATS allow`，非 root 前端提示手动授权。
+- `UsageStatsStore` **双轨**：主源系统 `UsageStatsManager.INTERVAL_DAILY`，兜底 `UsageTracker` 本地 30 秒采样（SP 按日期存）。查询时两源取较大值。**Android 9 部分 ROM 重启会清空 `/data/system/usagestats/`**，没有本地兜底就会永久丢失历史（已实测修复）。
+- Manifest 已声明 `PACKAGE_USAGE_STATS`（tools:ignore ProtectedPermissions）+ root 下 `appops set GET_USAGE_STATS allow`；缺 Manifest 声明时部分 Android 9 ROM 重启会重置 appops 授权。
 - 单飞 key 与天气同理：`/api/usage` 5 分钟缓存，按 days 区分。
 - 曲线图是**纯 SVG 手绘**（`lineChart()`），不引入任何外部库，离线可用；点击应用行追加第二条绿色曲线。
 - `RunningApps` 用 `pm list packages -3` 与 `ps -A -o PID,USER,NAME` 求交（USER 是 `u0_aXXX` 文本，**不能按数字 UID 过滤**），按包名去重、去掉 `:suffix`。
