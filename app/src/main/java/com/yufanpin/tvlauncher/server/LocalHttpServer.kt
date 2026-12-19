@@ -127,6 +127,9 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             var body = ""
             var bodyBytes = ByteArray(0)
             if (contentLength > 0) {
+                // 大文件上传（APK 可达 70MB+）需要放宽读超时，
+                // 否则经 adb forward/WiFi 慢速传输时 30 秒读超时会直接断连
+                try { socket.soTimeout = 300_000 } catch (_: Exception) {}
                 val bytes = ByteArray(contentLength)
                 var total = 0
                 while (total < contentLength) {
@@ -134,8 +137,17 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                     if (n <= 0) break
                     total += n
                 }
-                bodyBytes = bytes.copyOf(total)
-                body = String(bodyBytes, Charsets.UTF_8)
+                bodyBytes = if (total == contentLength) {
+                    // 读满时直接用原数组，不再 copyOf（70MB 文件复制会瞬时翻倍内存）
+                    bytes
+                } else {
+                    bytes.copyOf(total)
+                }
+                // 只有小的文本请求体才转字符串；二进制大文件转 UTF-8 字符串
+                // 会额外占用同量级内存，在内存紧张的盒子上直接 OOM
+                if (contentLength <= 1024 * 1024) body = String(bodyBytes, Charsets.UTF_8)
+                // 读完 body 恢复默认超时，避免后续处理被无限拖住
+                try { socket.soTimeout = 30_000 } catch (_: Exception) {}
             }
             if (path.startsWith("/api/install") && method == "POST") {
                 android.util.Log.i("TVL", "install upload: expect=$contentLength got=${bodyBytes.size}")
