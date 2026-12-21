@@ -123,7 +123,12 @@ app/src/main/java/com/yufanpin/tvlauncher/
 - `RunningApps` 用 `pm list packages -3` 与 `ps -A -o PID,USER,NAME` 求交（USER 是 `u0_aXXX` 文本，**不能按数字 UID 过滤**），按包名去重、去掉 `:suffix`。
 - 限额**默认关闭**；只在检测到新应用进入前台时触发淘汰（`LocalServerService` 10 秒轮询 + 20 秒冷却）；保护白名单、前台应用、5 分钟内用过的应用。杀进程用 `am force-stop`。
 
-### 4.7 安装队列
+### 4.7 Web 后台拖拽安装与远程打开应用
+- **拖拽/粘贴安装**：安装卡片有 `#apkDrop` 投放框，拖 APK 进去（或本页 Ctrl+V 粘贴）直接走 `installBatchFiles()`（XHR 流式、真实进度、并发上传+串行安装）。粘贴分流变量 `LAST_DROP`：默认 `install`，鼠标进入文件浏览框切为 `upload`；非 `.apk` 文件用 `apkOnly()` 过滤。服务端大文件链路已支持 70MB+。
+- **远程打开应用**：`/api/open`（POST `{"pkg":...}`）→ `handleOpen()` 用 `AppRepository.launchIntentFor()`（LAUNCHER 优先、回退 LEANBACK，覆盖 TV 应用）+ `FLAG_ACTIVITY_NEW_TASK`，无需 root；校验 `isAvailable` 与桌面自身，失败返回 400。前端应用行有"打开"按钮 → `openApp()`。
+- **实测**：盒子上拖拽 3.8MB APK 成功入队安装；打开央视频TV 前台确实切换到该应用；不存在包返回 400。26MB 文件经 Playwright base64 注入 CDP 会失败（测试方法限制，非产品问题，curl 直传正常）。
+
+### 4.8 安装队列
 - `pm install` 不能并发 → 单 worker 串行。任务记录 5 分钟后清理（`purgeStaleTasks`），不要立即删刚完成的任务（前端还在轮询）。
 - 临时 APK 在 `cacheDir/incoming`；`inFlight` 集合登记写入/安装中的文件，清理时跳过。
 
