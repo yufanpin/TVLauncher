@@ -117,6 +117,8 @@ app/src/main/java/com/yufanpin/tvlauncher/
 - `UsageStatsStore` **双轨**：主源系统 `UsageStatsManager.INTERVAL_DAILY`，兜底 `UsageTracker` 本地 30 秒采样（SP 按日期存）。查询时两源取较大值。**Android 9 部分 ROM 重启会清空 `/data/system/usagestats/`**，没有本地兜底就会永久丢失历史（已实测修复）。
 - Manifest 已声明 `PACKAGE_USAGE_STATS`（tools:ignore ProtectedPermissions）+ root 下 `appops set GET_USAGE_STATS allow`；缺 Manifest 声明时部分 Android 9 ROM 重启会重置 appops 授权。
 - 单飞 key 与天气同理：`/api/usage` 5 分钟缓存，按 days 区分。
+- 时段分布：`INTERVAL_BEST` 系统小时数据 + `UsageTracker` 本地 30 秒小时桶取较大；`hoursByDate` 返回每天 24 小时数组，前端日期选择器 + 柱状图。**注意 UsageStats 无 INTERVAL_HOURLY 常量，也无公开 beginTime getter，用 lastTimeUsed 归小时**。
+- 卡顿修复：`/api/apps`（逐包 IPC 0.5~1.6s）与 `/api/running`（root 命令 0.5s）加缓存（30s/5s），所有 POST 调 `invalidateAppCache()` 失效；实测缓存命中后降到 ~10ms。
 - 曲线图是**纯 SVG 手绘**（`lineChart()`），不引入任何外部库，离线可用；点击应用行追加第二条绿色曲线。
 - `RunningApps` 用 `pm list packages -3` 与 `ps -A -o PID,USER,NAME` 求交（USER 是 `u0_aXXX` 文本，**不能按数字 UID 过滤**），按包名去重、去掉 `:suffix`。
 - 限额**默认关闭**；只在检测到新应用进入前台时触发淘汰（`LocalServerService` 10 秒轮询 + 20 秒冷却）；保护白名单、前台应用、5 分钟内用过的应用。杀进程用 `am force-stop`。
