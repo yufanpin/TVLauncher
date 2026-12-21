@@ -71,6 +71,14 @@ button.danger{background:var(--bad);color:#fff}
 .chart-wrap svg{display:block;width:100%;min-width:520px;height:auto}
 .chart-legend{display:flex;gap:16px;font-size:12px;color:var(--sub);margin-bottom:4px}
 .chart-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.day-picks{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.day-pick{padding:4px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:12px;color:var(--sub)}
+.day-pick.on{background:var(--acc);color:#111;border-color:var(--acc)}
+.hours-grid{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;align-items:end;height:90px;margin:8px 0 4px}
+.hour-bar{background:var(--acc);border-radius:2px 2px 0 0;min-height:2px;position:relative}
+.hour-bar:hover{background:var(--ok)}
+.hour-labels{display:grid;grid-template-columns:repeat(24,1fr);gap:2px;font-size:10px;color:var(--sub);text-align:center}
+.hour-labels span:nth-child(odd){opacity:0}
 .usage-row{cursor:pointer}
 .usage-row:hover{background:#232731}
 .usage-row.sel{background:#262c38}
@@ -429,21 +437,46 @@ function loadUsage(force){
     }).catch(()=>{document.getElementById('usageBox').textContent='读取失败';});
   }else renderUsage();
 }
+let USAGE_DAY='';
+function hourChart(vals){
+  const max=Math.max(1,...vals);
+  let h='<div class="hours-grid">';
+  vals.forEach((v,i)=>{
+    const pct=Math.max(2,Math.round(v/max*100));
+    h+='<div class="hour-bar" style="height:'+pct+'%" title="'+String(i).padStart(2,'0')+':00  '+fmtDur(v)+'"></div>';
+  });
+  h+='</div><div class="hour-labels">';
+  for(let i=0;i<24;i++)h+='<span>'+String(i).padStart(2,'0')+'</span>';
+  h+='</div>';
+  return h;
+}
 function renderUsage(){
   if(!USAGE)return;
   const d=USAGE;
   const sel=d.items.find(x=>x.pkg===USAGE_SEL);
-  const series=[d.totalDaily.map(p=>p.ms)];
   const labels=d.totalDaily.map(p=>p.date);
-  if(sel){series.push(sel.daily.map(p=>p.ms));}
+  if(!USAGE_DAY||!labels.includes(USAGE_DAY))USAGE_DAY=labels[labels.length-1]||'';
+  // 曲线：全部应用 + 可选单应用。点击日期按钮切换到"该日"视角（下方时段图随之变化）
+  const series=[d.totalDaily.map(p=>p.ms)];
+  if(sel)series.push(sel.daily.map(p=>p.ms));
   let h='<div class="usage-sum"><div><div class="k">今日合计</div><div class="v">'+fmtDur(d.totalTodayMs)+'</div></div>'+
-    '<div><div class="k">近 7 天合计</div><div class="v">'+fmtDur(d.totalWeekMs)+'</div></div>'+
+    '<div><div class="k">近 '+d.days+' 天合计</div><div class="v">'+fmtDur(d.totalWeekMs)+'</div></div>'+
     '<div><div class="k">应用数</div><div class="v">'+d.items.length+'</div></div></div>';
   h+='<div class="chart-legend"><span><i style="background:#f5a623"></i>全部应用</span>'+
      (sel?'<span><i style="background:#3ecf8e"></i>'+esc(sel.label)+'</span>':'')+
-     '<span>点击下方可切换曲线</span></div>';
+     '<span>点击应用行切换曲线 · 点击日期看时段</span></div>';
   h+='<div class="chart-wrap">'+lineChart(series,labels)+'</div>';
-  h+='<div class="app-item" style="border:none;color:var(--sub);font-size:12px"><span class="nm">应用</span><span style="width:100px;text-align:right">今日</span><span style="width:100px;text-align:right">近 7 天</span><span style="width:90px;text-align:right">最近使用</span></div>';
+  // 日期选择：显示每天的观看时长，点击切换
+  h+='<div class="day-picks">'+labels.map(p=>{
+    const ms=d.totalDaily.find(x=>x.date===p).ms;
+    return '<span class="day-pick'+(p===USAGE_DAY?' on':'')+'" onclick="pickDay(\''+p+'\')">'+p.slice(5)+' · '+fmtDur(ms)+'</span>';
+  }).join('')+'</div>';
+  // 时段分布：选中日期的 24 小时柱状图
+  const hv=(d.hoursByDate&&d.hoursByDate[USAGE_DAY])||Array(24).fill(0);
+  const hsum=hv.reduce((a,b)=>a+b,0);
+  h+='<div class="chart-legend"><span>'+USAGE_DAY+' 时段分布（本地采样）</span><span>合计 '+fmtDur(hsum)+'</span></div>';
+  h+=(hsum>0?hourChart(hv):'<div class="note">该日期暂无时段采样数据（采样每 30 秒一次，需运行一段时间）</div>');
+  h+='<div class="app-item" style="border:none;color:var(--sub);font-size:12px"><span class="nm">应用</span><span style="width:100px;text-align:right">今日</span><span style="width:100px;text-align:right">近 '+d.days+' 天</span><span style="width:90px;text-align:right">最近使用</span></div>';
   h+=d.items.slice(0,30).map(a=>
     '<div class="app-item usage-row'+(a.pkg===USAGE_SEL?' sel':'')+'" onclick="pickUsage(\''+esc(a.pkg)+'\')">'+
     '<span class="nm">'+esc(a.label)+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
@@ -455,6 +488,7 @@ function renderUsage(){
   document.getElementById('usageBox').innerHTML=h;
 }
 function pickUsage(pkg){USAGE_SEL=(USAGE_SEL===pkg?'':pkg);renderUsage();}
+function pickDay(date){USAGE_DAY=date;renderUsage();}
 
 /* ===== 后台在线应用与数量上限 ===== */
 function loadRunning(){

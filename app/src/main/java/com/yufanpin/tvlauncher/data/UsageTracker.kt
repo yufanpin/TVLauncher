@@ -4,6 +4,7 @@ import android.content.Context
 import com.yufanpin.tvlauncher.server.RootHelper
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -54,6 +55,36 @@ object UsageTracker {
             data.forEach { (k, v) -> o.put(k, v) }
             prefs(context).edit().putString("day_$date", o.toString()).apply()
         } catch (_: Exception) {}
+    }
+
+    /** 读取指定日期的小时分布（小时 0~23 -> 毫秒），用于"什么时间段观看" */
+    fun readHours(context: Context, date: String): Map<Int, Long> {
+        val raw = prefs(context).getString("hour_$date", null) ?: return emptyMap()
+        return try {
+            val o = JSONObject(raw)
+            val out = mutableMapOf<Int, Long>()
+            o.keys().forEach { key -> out[key.toIntOrNull() ?: 0] = o.optLong(key, 0L) }
+            out
+        } catch (_: Exception) { emptyMap() }
+    }
+
+    /** 写入指定日期的小时分布 */
+    private fun writeHours(context: Context, date: String, data: Map<Int, Long>) {
+        try {
+            val o = JSONObject()
+            data.forEach { (k, v) -> o.put(k.toString(), v) }
+            prefs(context).edit().putString("hour_$date", o.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
+    /** 记录一个采样周期到小时桶（前台应用在观看，计入该小时） */
+    fun addHour(context: Context, hour: Int, ms: Long) {
+        if (ms <= 0L) return
+        val h = hour.coerceIn(0, 23)
+        val date = todayKey()
+        val day = readHours(context, date).toMutableMap()
+        day[h] = (day[h] ?: 0L) + ms
+        writeHours(context, date, day)
     }
 
     /** 累加时长：系统数据同步进来或本地采样命中时调用 */
@@ -114,6 +145,8 @@ object UsageTracker {
         val pkg = currentForeground(context)
         if (pkg.isEmpty()) return
         add(context, pkg, SAMPLE_MS)
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        addHour(context, hour, SAMPLE_MS)
     }
 
     /** 清理过期日期数据，避免无限增长（保留最近 30 天） */
@@ -121,9 +154,9 @@ object UsageTracker {
         try {
             val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
             val sp = prefs(context)
-            val keys = sp.all.keys.filter { it.startsWith("day_") }
+            val keys = sp.all.keys.filter { it.startsWith("day_") || it.startsWith("hour_") }
             keys.forEach { key ->
-                val date = key.removePrefix("day_")
+                val date = key.removePrefix("day_").removePrefix("hour_")
                 try {
                     if (dayFmt.parse(date)?.time ?: 0L < cutoff) {
                         sp.edit().remove(key).apply()
