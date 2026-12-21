@@ -49,7 +49,7 @@ object UsageStatsStore {
         val totalDaily: List<DayPoint>,
         val items: List<AppUsage>,
         val updatedAt: Long,
-        /** 每天 24 小时桶的观看时长（date -> [h0..h23]），来自系统 INTERVAL_HOURLY，本地采样兜底 */
+        /** 每天 24 小时桶的观看时长（date 到 24 个值的列表），来自系统最细粒度统计，本地采样兜底 */
         val hoursByDate: Map<String, List<Long>> = emptyMap()
     )
 
@@ -139,12 +139,13 @@ object UsageStatsStore {
                 val prev = lastUsed[pkg] ?: 0L
                 if (s.lastTimeUsed > prev) lastUsed[pkg] = s.lastTimeUsed
             }
-            // 小时桶：INTERVAL_HOURLY 返回每小时聚合，用 beginTime 定位小时
-            val hourly = usm.queryUsageStats(UsageStatsManager.INTERVAL_HOURLY, startMs, endMs)
+            // 小时桶：INTERVAL_BEST 返回系统最细粒度（通常含小时级条目），
+            // 用 beginTime 定位小时；API 无 INTERVAL_HOURLY 常量
+            val hourly = usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, startMs, endMs)
             for (s in hourly) {
                 val ms = s.totalTimeInForeground
                 if (ms <= 0L) continue
-                val calH = Calendar.getInstance().apply { timeInMillis = s.beginTime }
+                val calH = Calendar.getInstance().apply { timeInMillis = s.getBeginTime() }
                 val dateKey = dayFmt.format(calH.time)
                 if (dateKey !in dayList) continue
                 val arr = hoursFromSystem.getOrPut(dateKey) { MutableList(24) { 0L } }
