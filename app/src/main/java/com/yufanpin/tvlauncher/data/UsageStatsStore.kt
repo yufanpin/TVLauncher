@@ -140,12 +140,12 @@ object UsageStatsStore {
                 if (s.lastTimeUsed > prev) lastUsed[pkg] = s.lastTimeUsed
             }
             // 小时桶：INTERVAL_BEST 返回系统最细粒度（通常含小时级条目），
-            // 用 beginTime 定位小时；API 无 INTERVAL_HOURLY 常量
+            // 用 lastTimeUsed 定位小时（UsageStats 无公开的 beginTime getter）
             val hourly = usm.queryUsageStats(UsageStatsManager.INTERVAL_BEST, startMs, endMs)
             for (s in hourly) {
                 val ms = s.totalTimeInForeground
                 if (ms <= 0L) continue
-                val calH = Calendar.getInstance().apply { timeInMillis = s.getBeginTime() }
+                val calH = Calendar.getInstance().apply { timeInMillis = s.lastTimeUsed }
                 val dateKey = dayFmt.format(calH.time)
                 if (dateKey !in dayList) continue
                 val arr = hoursFromSystem.getOrPut(dateKey) { MutableList(24) { 0L } }
