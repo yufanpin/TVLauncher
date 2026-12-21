@@ -607,13 +607,12 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             snap.totalDaily.forEach { p -> daily.put(JSONObject().put("date", p.date).put("ms", p.ms)) }
             o.put("totalDaily", daily)
 
-            // 小时分布：每天 24 个小时桶的观看时长，用于"什么时间段观看"
+            // 小时分布：系统 INTERVAL_HOURLY + 本地采样取较大，用于"什么时间段观看"
             val hoursObj = JSONObject()
-            snap.totalDaily.forEach { dp ->
-                val hm = com.yufanpin.tvlauncher.data.UsageTracker.readHours(context, dp.date)
+            snap.hoursByDate.forEach { (date, arr) ->
                 val arrH = JSONArray()
-                for (h in 0..23) arrH.put(hm[h] ?: 0L)
-                hoursObj.put(dp.date, arrH)
+                arr.forEach { arrH.put(it) }
+                hoursObj.put(date, arrH)
             }
             o.put("hoursByDate", hoursObj)
 

@@ -48,7 +48,9 @@ object UsageStatsStore {
         /** 全部应用合计的逐日时长，供画总曲线 */
         val totalDaily: List<DayPoint>,
         val items: List<AppUsage>,
-        val updatedAt: Long
+        val updatedAt: Long,
+        /** 每天 24 小时桶的观看时长（date -> [h0..h23]），来自系统 INTERVAL_HOURLY，本地采样兜底 */
+        val hoursByDate: Map<String, List<Long>> = emptyMap()
     )
 
     private val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -121,6 +123,8 @@ object UsageStatsStore {
         // pkg -> (日期 -> 毫秒)
         val byPkg = mutableMapOf<String, MutableMap<String, Long>>()
         val lastUsed = mutableMapOf<String, Long>()
+        // 系统小时分布：date -> [h0..h23]
+        val hoursFromSystem = mutableMapOf<String, MutableList<Long>>()
         try {
             val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startMs, endMs)
             for (s in stats) {
@@ -134,6 +138,17 @@ object UsageStatsStore {
                 perDay[dateKey] = (perDay[dateKey] ?: 0L) + ms
                 val prev = lastUsed[pkg] ?: 0L
                 if (s.lastTimeUsed > prev) lastUsed[pkg] = s.lastTimeUsed
+            }
+            // 小时桶：INTERVAL_HOURLY 返回每小时聚合，用 beginTime 定位小时
+            val hourly = usm.queryUsageStats(UsageStatsManager.INTERVAL_HOURLY, startMs, endMs)
+            for (s in hourly) {
+                val ms = s.totalTimeInForeground
+                if (ms <= 0L) continue
+                val calH = Calendar.getInstance().apply { timeInMillis = s.beginTime }
+                val dateKey = dayFmt.format(calH.time)
+                if (dateKey !in dayList) continue
+                val arr = hoursFromSystem.getOrPut(dateKey) { MutableList(24) { 0L } }
+                arr[calH.get(Calendar.HOUR_OF_DAY)] += ms
             }
         } catch (e: Exception) {
             android.util.Log.w("TVL", "usage query failed: ${e.message}")
@@ -190,7 +205,19 @@ object UsageStatsStore {
         val totalToday = totalDaily.firstOrNull { it.date == todayKey }?.ms ?: 0L
         val totalWeek = totalDaily.fold(0L) { acc, p -> acc + p.ms }
 
-        return Snapshot(true, days, totalToday, totalWeek, totalDaily, sortedItems, System.currentTimeMillis())
+        // 小时分布：系统值 与 本地采样值 取较大，两源互补
+        val mergedHours = mutableMapOf<String, List<Long>>()
+        dayList.forEach { d ->
+            val local = UsageTracker.readHours(context, d)
+            val sys = hoursFromSystem[d]
+            val arr = MutableList(24) { h ->
+                maxOf(sys?.get(h) ?: 0L, local[h] ?: 0L)
+            }
+            mergedHours[d] = arr
+        }
+
+        return Snapshot(true, days, totalToday, totalWeek, totalDaily, sortedItems,
+            System.currentTimeMillis(), mergedHours)
     }
 
     /** 系统统计不可用时的本地兜底（Android 9 重启清空系统数据场景） */
@@ -212,10 +239,15 @@ object UsageStatsStore {
         val totalDaily = dayList.map { d ->
             DayPoint(d, items.fold(0L) { acc, app -> acc + (app.daily.firstOrNull { it.date == d }?.ms ?: 0L) })
         }
+        val hoursLocal = mutableMapOf<String, List<Long>>()
+        dayList.forEach { d ->
+            val lm = UsageTracker.readHours(context, d)
+            hoursLocal[d] = MutableList(24) { h -> lm[h] ?: 0L }
+        }
         return Snapshot(true, days,
             totalDaily.firstOrNull { it.date == todayKey }?.ms ?: 0L,
             totalDaily.fold(0L) { acc, p -> acc + p.ms },
-            totalDaily, items, System.currentTimeMillis())
+            totalDaily, items, System.currentTimeMillis(), hoursLocal)
     }
 
     /** 近 days 天的日期 key（yyyy-MM-dd），正序：最旧在前 */
