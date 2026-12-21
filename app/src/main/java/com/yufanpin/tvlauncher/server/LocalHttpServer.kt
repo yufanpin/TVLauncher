@@ -171,7 +171,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                     ssePool.execute { handleLogs(writer, socket, query) }
                     return
                 }
-                path == "/api/apps" -> handleApps(writer)
+                path == "/api/apps" -> handleApps(writer, query)
                 path == "/api/config" -> handleConfig(writer)
                 path == "/api/admininfo" && method == "POST" -> handleAdminInfo(writer, body)
                 path == "/api/favorites" && method == "POST" -> handleFavorites(writer, body)
@@ -186,7 +186,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/permissions" -> handlePermissions(writer)
                 path == "/api/storage" -> handleStorage(writer)
                 path == "/api/usage" -> handleUsage(writer, query)
-                path == "/api/running" -> handleRunning(writer)
+                path == "/api/running" -> handleRunning(writer, query)
                 path == "/api/running/config" && method == "POST" -> handleRunningConfig(writer, body)
                 path == "/api/running/kill" && method == "POST" -> handleRunningKill(writer, body)
                 path == "/api/files" -> handleFiles(writer, query)
@@ -265,9 +265,11 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         runningCacheAt = 0L
     }
 
-    private fun handleApps(writer: BufferedWriter) {
+    private fun handleApps(writer: BufferedWriter, query: Map<String, String>) {
         val cached = appsCache
-        if (cached != null && System.currentTimeMillis() - appsCacheAt < 30_000L) {
+        // force=1：前端手动刷新，跳过缓存重新枚举应用
+        if (query["force"] != "1" && cached != null &&
+            System.currentTimeMillis() - appsCacheAt < 15_000L) {
             respondJson(writer, cached)
             return
         }
@@ -639,10 +641,11 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         }
     }
 
-    private fun handleRunning(writer: BufferedWriter) {
+    private fun handleRunning(writer: BufferedWriter, query: Map<String, String>) {
         try {
             val cached = runningCache
-            if (cached != null && System.currentTimeMillis() - runningCacheAt < 5_000L) {
+            if (query["force"] != "1" && cached != null &&
+                System.currentTimeMillis() - runningCacheAt < 5_000L) {
                 respondJson(writer, cached)
                 return
             }

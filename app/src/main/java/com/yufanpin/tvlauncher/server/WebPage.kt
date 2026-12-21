@@ -173,7 +173,7 @@ button.danger{background:var(--bad);color:#fff}
     <div class="note">桌面只显示上面这 5 个应用，顺序按此处排列。开启开关后，桌面应用行末会出现「全部应用」磁贴，按遥控器下键也能弹出全部应用面板；关闭后完全不可见。</div>
   </div>
   <div class="card">
-    <h2>全部应用（加入桌面 / 隐藏 / 禁用 / 卸载） <button class="ghost sm" onclick="unhideAll()">全部显示</button></h2>
+    <h2>全部应用（加入桌面 / 隐藏 / 禁用 / 卸载） <button class="ghost sm" onclick="loadApps(true)">刷新</button> <button class="ghost sm" onclick="unhideAll()">全部显示</button></h2>
     <input id="appSearch" class="app-search" placeholder="搜索应用名称或包名…" oninput="renderApps()">
     <div id="appList">加载中…</div>
     <div class="note">「加入桌面」把应用放进上面的 5 个位置；「隐藏」会让应用在桌面和全部应用面板里都不出现；「禁用」是可逆的强制停用（需 root），禁用后应用立即从桌面消失、图标变灰且无法启动，数据保留，随时可「启用」恢复。</div>
@@ -281,7 +281,7 @@ button.danger{background:var(--bad);color:#fff}
 
 <div class="panel" id="p-system">
   <div class="card">
-    <h2>后台在线应用 <span id="runBadge" class="run-badge">加载中</span> <button class="ghost sm" onclick="loadRunning()">刷新</button></h2>
+    <h2>后台在线应用 <span id="runBadge" class="run-badge">加载中</span> <button class="ghost sm" onclick="loadRunning(true)">刷新</button></h2>
     <div class="row" style="margin-bottom:8px">
       <label><input type="checkbox" id="limitSw" onchange="saveRunningConfig()"> 启用数量上限</label>
       <span>最多</span><input id="limitMax" type="number" min="1" max="30" style="width:70px" onchange="saveRunningConfig()"><span>个应用</span>
@@ -491,8 +491,8 @@ function pickUsage(pkg){USAGE_SEL=(USAGE_SEL===pkg?'':pkg);renderUsage();}
 function pickDay(date){USAGE_DAY=date;renderUsage();}
 
 /* ===== 后台在线应用与数量上限 ===== */
-function loadRunning(){
-  api('/api/running').then(r=>r.json()).then(d=>{
+function loadRunning(force){
+  api('/api/running'+(force?'?force=1':'')).then(r=>r.json()).then(d=>{
     if(!d.ok){document.getElementById('runList').textContent=d.error||'读取失败';return}
     RUNNING=d;
     const badge=document.getElementById('runBadge');
@@ -529,10 +529,11 @@ function startRunningPoll(){
 let ALL_APPS=[];
 let FAVS=[];
 let SELF_PKG='';
-function loadApps(){
+function loadApps(force){
   // 注意：必须串行。先取 /api/apps 再取 /api/config，
   // 否则 renderFavs 里的 labelOf 找不到 ALL_APPS，收藏位会显示包名而不是应用名
-  api('/api/apps').then(r=>r.json()).then(list=>{
+  // force=true 时带 ?force=1 跳过服务端缓存（手动刷新或外部刚装应用）
+  api('/api/apps'+(force?'?force=1':'')).then(r=>r.json()).then(list=>{
     ALL_APPS=list;renderApps();
     return api('/api/config');
   }).then(r=>r.json()).then(c=>{

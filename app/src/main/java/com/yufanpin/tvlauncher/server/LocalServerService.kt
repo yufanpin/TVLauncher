@@ -15,6 +15,8 @@ import com.yufanpin.tvlauncher.R
 
 class LocalServerService : Service() {
     private var server: LocalHttpServer? = null
+    /** 服务常驻时监听包安装/卸载，实时清后台接口缓存（MainActivity 的监听只在前台有效） */
+    private var packageReceiver: android.content.BroadcastReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -23,6 +25,7 @@ class LocalServerService : Service() {
         server = LocalHttpServer(this)
         server?.start()
         startForeground(1, buildNotification())
+        registerPackageReceiver()
         // 服务启动时清理上次残留的安装包（安装中断/进程被杀/旧版本遗留）
         // 用 60 秒阈值，避免误删刚上传、尚未入队的文件
         Thread {
@@ -71,8 +74,43 @@ class LocalServerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        unregisterPackageReceiver()
         server?.stop()
         super.onDestroy()
+    }
+
+    /** 监听系统包变化（含 adb/应用商店等外部途径），清掉 apps/running 缓存避免后台列表过时 */
+    private fun registerPackageReceiver() {
+        try {
+            val r = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    // 只关心本用户空间的包，系统更新等无关事件忽略
+                    val changed = i.data?.schemeSpecificPart ?: return
+                    if (changed == packageName) return
+                    server?.invalidateAppCache()
+                }
+            }
+            val f = android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(r, f, Context.RECEIVER_EXPORTED)
+            } else {
+                registerReceiver(r, f)
+            }
+            packageReceiver = r
+        } catch (e: Exception) {
+            android.util.Log.w("TVL", "register package receiver failed: ${e.message}")
+        }
+    }
+
+    private fun unregisterPackageReceiver() {
+        val r = packageReceiver ?: return
+        packageReceiver = null
+        try { unregisterReceiver(r) } catch (_: Exception) {}
     }
 
     private fun buildNotification(): Notification {
