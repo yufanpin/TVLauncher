@@ -153,6 +153,11 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 android.util.Log.i("TVL", "install upload: expect=$contentLength got=${bodyBytes.size}")
             }
 
+            // 所有 POST（写操作）都让应用列表/运行应用缓存失效，
+            // 避免装完应用后后台列表 30 秒内不更新。静态广播在 Android 8+ 不可靠，
+            // 走这里最稳妥且无副作用
+            if (method == "POST") invalidateAppCache()
+
             when {
                 path == "/" || path == "/admin" -> respondHtml(writer)
                 path == "/api/ping" -> respondJson(writer, "{\"ok\":true}")
@@ -245,7 +250,34 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
         }
     }
 
+    // ── 重型接口缓存（应用列表/运行应用每次要跑几十次 IPC 或 root 命令，0.5~1.6s）──
+    // 包安装/卸载时会由 PackageChangeReceiver 调 invalidateAppCache() 主动失效
+    @Volatile private var appsCache: String? = null
+    @Volatile private var appsCacheAt = 0L
+    @Volatile private var runningCache: String? = null
+    @Volatile private var runningCacheAt = 0L
+
+    /** 包变化时主动清缓存，避免安装应用后后台列表 30 秒不更新 */
+    fun invalidateAppCache() {
+        appsCache = null
+        appsCacheAt = 0L
+        runningCache = null
+        runningCacheAt = 0L
+    }
+
     private fun handleApps(writer: BufferedWriter) {
+        val cached = appsCache
+        if (cached != null && System.currentTimeMillis() - appsCacheAt < 30_000L) {
+            respondJson(writer, cached)
+            return
+        }
+        val result = buildAppsJson()
+        appsCache = result
+        appsCacheAt = System.currentTimeMillis()
+        respondJson(writer, result)
+    }
+
+    private fun buildAppsJson(): String {
         val hidden = ConfigStore.hiddenApps
         val favs = ConfigStore.favorites
         val disabled = listDisabledPackages()
@@ -287,7 +319,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             o.put("disabled", disabled.contains(app.packageName))
             arr.put(o)
         }
-        respondJson(writer, arr.toString())
+        return arr.toString()
     }
 
     /** 已被禁用（disable-user）的包名集合；未 root 返回空集 */
@@ -599,7 +631,15 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
 
     private fun handleRunning(writer: BufferedWriter) {
         try {
-            respondJson(writer, RunningApps.toJson(RunningApps.snapshot(context)).toString())
+            val cached = runningCache
+            if (cached != null && System.currentTimeMillis() - runningCacheAt < 5_000L) {
+                respondJson(writer, cached)
+                return
+            }
+            val result = RunningApps.toJson(RunningApps.snapshot(context)).toString()
+            runningCache = result
+            runningCacheAt = System.currentTimeMillis()
+            respondJson(writer, result)
         } catch (e: Exception) {
             respondJson(writer, JSONObject().put("ok", false).put("error", "读取失败：${e.message}").toString())
         }
