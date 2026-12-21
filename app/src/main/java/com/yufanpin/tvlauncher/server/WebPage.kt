@@ -300,6 +300,7 @@ button.danger{background:var(--bad);color:#fff}
       <input type="file" id="apkFile" accept=".apk" multiple>
       <button onclick="installApk()">上传并安装</button>
     </div>
+    <div class="dropzone" id="apkDrop" onmouseenter="LAST_DROP='install'" onfocus="LAST_DROP='install'">把 APK 拖到这里，即可上传并安装（支持多个）；也可在本页按 Ctrl+V 粘贴</div>
     <div class="note">可一次选择多个 APK。设备已 root 时静默安装，无需在电视上确认；上传并发进行、安装串行执行（避免 pm install 冲突），进度实时刷新。安装后如未出现在应用管理，点一次刷新。</div>
     <div id="installList" style="margin-top:12px"></div>
     <div class="note">安装完成后临时 APK 会自动删除；若安装中断或进程被杀可能留下残留，可用上方「清理临时安装包」清除（桌面启动时也会自动清理一次）。</div>
@@ -598,7 +599,9 @@ function renderApps(){
     const dis=a.disabled?'<span class="tag badge">已禁用</span>':'';
     const noLaunch=a.launchable?'':'<span class="tag">无入口</span>';
     const disBtn=(a.pkg===SELF_PKG)?'':'<button class="sm '+(a.disabled?'':'danger')+'" onclick="toggleDisable(\''+a.pkg+'\','+(!!a.disabled)+')">'+(a.disabled?'启用':'禁用')+'</button>';
+    const openBtn=(a.launchable&&!a.disabled&&a.pkg!==SELF_PKG)?'<button class="sm" onclick="openApp(\''+a.pkg+'\')">打开</button>':'';
     d.innerHTML='<span class="nm">'+esc(a.label)+sys+isFav+dis+noLaunch+' <span class="tag">'+esc(a.pkg)+'</span></span>'+
+      openBtn+
       (a.launchable?((FAVS.indexOf(a.pkg)>=0)
         ?'<button class="sm ghost" onclick="favRemoveByPkg(\''+a.pkg+'\')">移出桌面</button>'
         :'<button class="sm" onclick="favAdd(\''+a.pkg+'\')">加入桌面</button>')
@@ -607,6 +610,11 @@ function renderApps(){
       '<button class="sm danger" onclick="uninstallApp(\''+a.pkg+'\')">卸载</button>';
     el.appendChild(d);
   });
+}
+function openApp(p){
+  api('/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pkg:p})})
+    .then(r=>r.json()).then(d=>toast(d.result||'已下发打开指令'))
+    .catch(()=>toast('打开失败，请检查连接'));
 }
 function toggleDisable(p,dis){
   const tip=dis?('启用（恢复） '+p+'？'):('禁用 '+p+'？禁用后应用立即从桌面消失且无法启动，数据保留，可随时点「启用」恢复。');
@@ -1031,19 +1039,43 @@ async function uploadFiles(list){
 }
 function uploadPicked(){const inp=document.getElementById('pickFiles');uploadFiles(inp.files);inp.value=''}
 function isTextTarget(el){return el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA')}
+let LAST_DROP='install'; // 粘贴分流：默认安装（用户主诉求）；鼠标进入文件浏览框后切为 upload
+function apkOnly(list){
+  const all=Array.prototype.slice.call(list||[]);
+  const apks=all.filter(f=>/\.apk$/i.test(f.name));
+  if(all.length&&!apks.length)toast('没有 APK 文件，已忽略');
+  else if(apks.length<all.length)toast('已忽略 '+(all.length-apks.length)+' 个非 APK 文件');
+  return apks;
+}
 document.addEventListener('paste',e=>{
   const files=e.clipboardData&&e.clipboardData.files;
   if(!files||!files.length)return;
   const sysActive=document.getElementById('p-system').classList.contains('active');
   if(!sysActive||isTextTarget(e.target))return;
   e.preventDefault();
-  uploadFiles(files);
+  if(LAST_DROP==='upload'){uploadFiles(files)}
+  else{const apks=apkOnly(files);if(apks.length)installBatchFiles(apks)}
 });
+// 安装投放框：拖 APK 进来直接走上传安装队列（复用现有进度/串行安装链路）
+const apkDrop=document.getElementById('apkDrop');
+if(apkDrop){
+  ['dragenter','dragover'].forEach(ev=>apkDrop.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();apkDrop.classList.add('hot')}));
+  ['dragleave','drop'].forEach(ev=>apkDrop.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();apkDrop.classList.remove('hot')}));
+  apkDrop.addEventListener('mouseenter',()=>{LAST_DROP='install'});
+  apkDrop.addEventListener('drop',e=>{
+    LAST_DROP='install';
+    const f=e.dataTransfer&&e.dataTransfer.files;
+    if(!f||!f.length)return;
+    const apks=apkOnly(f);
+    if(apks.length)installBatchFiles(apks);
+  });
+}
 const dz=document.getElementById('dropZone');
 if(dz){
-  ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();dz.classList.add('hot')}));
+  dz.addEventListener('mouseenter',()=>{LAST_DROP='upload'});
+  ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();dz.classList.add('hot');LAST_DROP='upload'}));
   ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();dz.classList.remove('hot')}));
-  dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files;if(f&&f.length)uploadFiles(f)});
+  dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files;if(f&&f.length){LAST_DROP='upload';uploadFiles(f)}});
   window.addEventListener('dragover',e=>e.preventDefault());
   window.addEventListener('drop',e=>e.preventDefault());
 }

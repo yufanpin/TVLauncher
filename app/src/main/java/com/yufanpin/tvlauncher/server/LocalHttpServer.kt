@@ -193,6 +193,7 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
                 path == "/api/delete" && method == "POST" -> handleDelete(writer, body)
                 path == "/api/upload" && method == "POST" -> handleUpload(writer, bodyBytes, query)
                 path == "/api/command" && method == "POST" -> handleCommand(writer, body)
+                path == "/api/open" && method == "POST" -> handleOpen(writer, body)
                 path == "/api/shell" && method == "POST" -> handleShell(writer, body)
                 path == "/api/shell/reset" && method == "POST" -> {
                     ShellRunner.reset()
@@ -1023,6 +1024,39 @@ class LocalHttpServer(private val context: Context, private val port: Int = 8080
             }
         } catch (e: Exception) { result = "执行失败：${e.message}" }
         respondJson(writer, JSONObject().put("result", result).toString())
+    }
+
+    /**
+     * 远程打开应用：从 Web 后台把指定包名的应用拉到前台。
+     * 复用 AppRepository.launchIntentFor（LAUNCHER 优先、回退 LEANBACK），
+     * 覆盖只有电视入口的应用；无需 root，比 am start 指定 Activity 更准确。
+     */
+    private fun handleOpen(writer: BufferedWriter, body: String) {
+        var result = "已下发打开指令"
+        var ok = true
+        try {
+            val j = JSONObject(body)
+            val pkg = j.optString("pkg", "")
+            if (pkg.isEmpty()) {
+                respondJson(writer, "{\"ok\":false,\"result\":\"缺少包名\"}", 400); return
+            }
+            if (pkg == context.packageName) {
+                respondJson(writer, "{\"ok\":false,\"result\":\"桌面自身无需打开\"}", 400); return
+            }
+            if (!AppRepository.isAvailable(context, pkg)) {
+                respondJson(writer, "{\"ok\":false,\"result\":\"应用不可用或未安装\"}", 400); return
+            }
+            val intent = AppRepository.launchIntentFor(context, pkg)
+            if (intent == null) {
+                respondJson(writer, "{\"ok\":false,\"result\":\"该应用没有可启动入口\"}", 400); return
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            ok = false
+            result = "打开失败：${e.message}"
+        }
+        respondJson(writer, JSONObject().put("ok", ok).put("result", result).toString(), if (ok) 200 else 400)
     }
 
     /** Web 后台终端：执行命令并返回输出 */
