@@ -194,7 +194,7 @@ adb install -r app-debug.apk
 | GET | `/`、`/admin` | 管理后台页面 |
 | GET | `/api/ping` | 存活探测，无需鉴权 |
 | POST | `/api/pair` | 用 `{"code":"123456"}` 换 `token`，无需鉴权 |
-| GET | `/api/apps` | 全部应用，含 `label/system/launchable/hidden/favorite` |
+| GET | `/api/apps` | 全部应用，含 `label/system/launchable/hidden/favorite`；缓存 15s，`?force=1` 跳过缓存（包变更广播会自动失效） |
 | GET | `/api/config` | 当前配置（城市、经纬度、收藏、各开关） |
 | POST | `/api/favorites` | `{"pkgs":[...]}` 设置桌面 5 个应用及顺序 |
 | POST | `/api/allapps` | `{"enabled":true}` 是否允许呼出全部应用 |
@@ -208,7 +208,7 @@ adb install -r app-debug.apk
 | POST | `/api/city` | `{"city":"会昌县","lat":...,"lon":...}` 切换城市 |
 | GET | `/api/logs?type=system\|kernel` | SSE 实时日志流（system=logcat / kernel=dmesg），多标签页共享单个进程 |
 | GET | `/api/usage?days=7` | 使用时长：`granted/totalTodayMs/totalWeekMs/totalDaily[date,ms]/items[{pkg,label,todayMs,weekMs,lastUsedAt,daily}]`，数据来自系统 UsageStats，5 分钟缓存 |
-| GET | `/api/running` | 后台在线第三方应用：`count/limit/limitEnabled/protected/items[{pkg,label,processes}]` |
+| GET | `/api/running` | 后台在线第三方应用：`count/limit/limitEnabled/protected/items[{pkg,label,processes}]`；缓存 5s，`?force=1` 跳过 |
 | POST | `/api/running/config` | `{"enabled":true,"max":8,"protected":[...]}` 设置数量上限与白名单（**默认关闭**） |
 | POST | `/api/running/kill` | `{"pkg":"..."}` 手动停止某个后台应用 |
 | GET | `/api/permissions` | root / 系统应用 / 默认桌面 / 包名 |
